@@ -14,6 +14,7 @@ from . import github_sync
 from .analyze import build_ideas, genre_summary, movers, rising_abroad
 from .config import Config, load_config
 from .db import Database
+from .saved import SavedStore, clean_entry
 
 STATIC = Path(__file__).resolve().parent / "static"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -159,6 +160,9 @@ def handle_api(cfg: Config, path: str, q: Dict[str, str]) -> dict:
     raise AppError("not found", 404)
 
 
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "appsearch.local", "appscout.localhost"}
+
+
 class Handler(BaseHTTPRequestHandler):
     cfg: Config = None  # set by serve()
 
@@ -175,11 +179,51 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _trusted_request(self) -> bool:
+        """Block cross-site writes: a web page open in another tab must not be able to edit the saved list."""
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if host not in ALLOWED_HOSTS:
+            return False
+        origin = self.headers.get("Origin")
+        if origin:
+            o = urlparse(origin)
+            if (o.hostname or "").lower() not in ALLOWED_HOSTS:
+                return False
+        return (self.headers.get("Content-Type") or "").split(";")[0].strip() == "application/json"
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        try:
+            if url.path not in ("/api/saved", "/api/saved/delete"):
+                return self._send(404, b"not found", "text/plain")
+            if not self._trusted_request():
+                return self._send(403, json.dumps({"error": "forbidden"}).encode("utf-8"), "application/json")
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 64 * 1024:
+                return self._send(413, json.dumps({"error": "bad body size"}).encode("utf-8"), "application/json")
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("expected an object")
+            store = SavedStore(self.cfg.saved_file)
+            if url.path == "/api/saved/delete":
+                if isinstance(body.get("app_id"), bool) or not isinstance(body.get("app_id"), int):
+                    raise ValueError("app_id must be an integer")
+                store.remove(body["app_id"])
+            else:
+                store.upsert(clean_entry(body, safe_image_url))
+            self._send(200, json.dumps({"ok": True}).encode("utf-8"), "application/json")
+        except (ValueError, UnicodeDecodeError) as e:
+            self._send(400, json.dumps({"error": str(e)}).encode("utf-8"), "application/json")
+        except Exception as e:
+            self._send(500, json.dumps({"error": "internal error: %s" % type(e).__name__}).encode("utf-8"), "application/json")
+
     def do_GET(self):
         url = urlparse(self.path)
         try:
             if url.path == "/":
                 return self._send(200, (STATIC / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            if url.path == "/api/saved":
+                return self._send(200, json.dumps({"items": SavedStore(self.cfg.saved_file).load()}).encode("utf-8"), "application/json")
             if url.path.startswith("/api/"):
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 data = handle_api(self.cfg, url.path, q)

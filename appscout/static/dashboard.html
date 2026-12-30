@@ -117,6 +117,15 @@
   .lb .x { top:16px; right:16px; } .lb .prev { left:16px; top:50%; margin-top:-24px; } .lb .next { right:16px; top:50%; margin-top:-24px; }
   .lb .count { position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font-size:13px; opacity:.85; }
   html[data-static] #source, html[data-static] #refresh, html[data-static] .maxr { display:none !important; }
+  .btn.save[aria-pressed="true"] { background:var(--primary-soft); color:var(--primary); border-color:var(--primary); }
+  .btn.save svg { width:15px; height:15px; margin-right:6px; vertical-align:-2px; }
+  .badge { display:inline-block; min-width:18px; padding:0 6px; margin-left:6px; border-radius:9px; background:var(--primary-soft); color:var(--primary); font-size:12px; line-height:18px; }
+  .notes { display:grid; gap:8px; }
+  .notes select, .notes textarea { width:100%; font:inherit; color:var(--text); background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .notes textarea { min-height:84px; resize:vertical; }
+  .notes .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .notes .row select { width:auto; }
+  .hint { color:var(--muted); font-size:12px; }
+  @media (min-width:900px) { .grid .card.saved { grid-template-areas:"head shots" "tags shots" "why shots" "notes shots" "actions shots"; } .grid .card.saved > .notes { grid-area:notes; } }
   .shots-empty { color:var(--muted); font-size:13px; padding:8px 0; }
   .actions { display:flex; gap:8px; margin-top:auto; }
   .actions .btn { flex:1; text-align:center; padding:8px 10px; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
@@ -191,6 +200,7 @@
     <button role="tab" data-v="abroad" aria-selected="false">Rising abroad</button>
     <button role="tab" data-v="genres" aria-selected="false">Genres</button>
     <button role="tab" data-v="movers" aria-selected="false">Movers</button>
+    <button role="tab" data-v="saved" aria-selected="false" id="tab-saved">Saved</button>
   </div>
   <div class="toolbar" id="toolbar"></div>
   <main id="view" tabindex="-1"></main>
@@ -388,6 +398,79 @@ function shotsStrip(i, large) {
   if (!i.screenshots.length) return h("div", { class:"shots-empty", text:"No screenshots stored yet (they arrive with the next data run)." });
   return h("div", { class:"shots", tabindex:"0", role:"group", "aria-label": i.name + " screenshots" }, i.screenshots.map((u, n) => shot(u, i.name, n + 1, large, i.screenshots)));
 }
+/* ---------------- saved apps ---------------- */
+// Local dashboard: stored by the server in data/saved.json. Public Pages copy: stored in this browser (localStorage).
+const STATUSES = ["idea", "researching", "building", "shipped", "dropped"];
+const LS_KEY = "appscout.saved.v1";
+const saved = { items: new Map(), loaded: false };
+const savedStore = {
+  async load() {
+    if (STATIC_SITE) { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } }
+    const r = await fetch("/api/saved"); return (await r.json()).items || [];
+  },
+  async put(entry) {
+    if (STATIC_SITE) { const all = (await this.load()).filter(x => x.app_id !== entry.app_id); all.unshift(entry); localStorage.setItem(LS_KEY, JSON.stringify(all)); return; }
+    const r = await fetch("/api/saved", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ idea: entry, status: entry.status, notes: entry.notes, saved_at: entry.saved_at }) });
+    if (!r.ok) throw new Error((await r.json()).error || "Could not save");
+  },
+  async del(id) {
+    if (STATIC_SITE) { localStorage.setItem(LS_KEY, JSON.stringify((await this.load()).filter(x => x.app_id !== id))); return; }
+    const r = await fetch("/api/saved/delete", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ app_id:id }) });
+    if (!r.ok) throw new Error((await r.json()).error || "Could not remove");
+  },
+};
+async function loadSaved() {
+  try { saved.items = new Map((await savedStore.load()).map(x => [x.app_id, x])); } catch (e) { saved.items = new Map(); }
+  saved.loaded = true; updateSavedBadge();
+}
+function updateSavedBadge() {
+  const t = $("tab-saved"); t.replaceChildren("Saved", saved.items.size ? h("span", { class:"badge", text: String(saved.items.size) }) : null);
+}
+function bookmarkIcon(filled) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("aria-hidden", "true");
+  p.setAttribute("d", "M4 2h8v12l-4-3-4 3z"); p.setAttribute("stroke", "currentColor"); p.setAttribute("stroke-width", "1.6"); p.setAttribute("stroke-linejoin", "round");
+  p.setAttribute("fill", filled ? "currentColor" : "none"); s.append(p); return s;
+}
+function saveButton(i) {
+  const b = h("button", { class:"btn save", "aria-pressed":"false" });
+  const paint = () => { const on = saved.items.has(i.app_id); b.setAttribute("aria-pressed", String(on)); b.replaceChildren(bookmarkIcon(on), on ? "Saved" : "Save"); b.title = on ? "Remove from saved" : "Save to work on later"; };
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      if (saved.items.has(i.app_id)) { await savedStore.del(i.app_id); saved.items.delete(i.app_id); }
+      else { const e = { ...i, status:"idea", notes:"", saved_at:new Date().toISOString() }; await savedStore.put(e); saved.items.set(i.app_id, e); }
+      updateSavedBadge(); if (state.tab === "saved") draw(false);
+    } catch (err) { banner(err.message, true); }
+    b.disabled = false; paint();
+  });
+  paint(); return b;
+}
+function savedCard(e) {
+  const save = async patch => { Object.assign(e, patch); try { await savedStore.put(e); } catch (err) { banner(err.message, true); } };
+  const card = appCard(e);
+  card.classList.add("saved");
+  const note = h("textarea", { "aria-label":"Notes for " + e.name, placeholder:"Notes: what would you build differently? pricing, hook, risks…", maxlength:"4000", text:"" });
+  note.value = e.notes || "";
+  note.addEventListener("change", () => save({ notes: note.value }));
+  const status = h("select", { "aria-label":"Status", onchange: ev => save({ status: ev.target.value }) }, STATUSES.map(s => h("option", { value:s, text: s[0].toUpperCase() + s.slice(1) })));
+  status.value = e.status || "idea";
+  card.querySelector(".why").after(h("div", { class:"notes" },
+    h("div", { class:"row" }, h("label", { class:"hint", text:"Status" }), status, h("span", { class:"hint", text:"Saved " + (e.saved_at || "").slice(0, 10) })), note));
+  return card;
+}
+function savedView() {
+  const list = [...saved.items.values()];
+  const filter = state.savedStatus;
+  const shown = filter ? list.filter(x => x.status === filter) : list;
+  return h("div", {},
+    h("p", { class:"summary", text: STATIC_SITE ? "Saved apps live in this browser only (they are not uploaded anywhere)." : "Saved apps are stored on this computer in data/saved.json, so they survive new data runs even if an app drops off the charts." }),
+    h("div", { class:"chips", role:"group", "aria-label":"Filter by status", style:"margin-bottom:14px" },
+      [["", "All (" + list.length + ")"], ...STATUSES.map(s => [s, s[0].toUpperCase() + s.slice(1) + " (" + list.filter(x => x.status === s).length + ")"])]
+        .map(([v, t]) => h("button", { class:"chip", "aria-pressed": String(v === (filter || "")), text:t, onclick: () => { state.savedStatus = v; draw(false); } }))),
+    shown.length ? h("div", { class:"grid" }, shown.map(savedCard)) : emptyMsg(list.length ? "Nothing with that status." : "Nothing saved yet. Use the Save button on any app."));
+}
+
 function appCard(i, extraTags) {
   return h("article", { class:"card" },
     h("div", { class:"head" }, icon(i.icon_url, "", 64),
@@ -395,7 +478,7 @@ function appCard(i, extraTags) {
       meter(i.score)),
     tags(i, extraTags), whyList(i), shotsStrip(i, false),
     h("div", { class:"actions" },
-      h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details"), storeButton(i.url)));
+      h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details"), saveButton(i), storeButton(i.url)));
 }
 function skeletons(n) {
   return h("div", { class:"grid", "aria-hidden":"true" }, Array.from({ length:n }, () => h("div", { class:"card sk" },
@@ -421,7 +504,7 @@ function ideasTable(items) {
       h("td", { class:"num", text: i.rating ? i.rating.toFixed(1) : "-" }),
       h("td", { class:"num", text: i.rank_change == null ? "-" : (i.rank_change > 0 ? "+" : "") + i.rank_change }),
       h("td", { class:"num", text: i.score.toFixed(2) }),
-      h("td", {}, h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details")))))));
+      h("td", {}, h("div", { style:"display:flex;gap:6px" }, h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details"), saveButton(i))))))));
 }
 
 /* ---------------- views ---------------- */
@@ -429,6 +512,10 @@ async function reload() { state.shown = PAGE; await draw(true); }
 async function draw(fetchData) {
   const v = $("view");
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.v === state.tab)));
+  if (state.tab === "saved") {
+    if (!saved.loaded) await loadSaved();
+    v.replaceChildren(savedView()); toolbar(); return;
+  }
   if (!state.date) { v.replaceChildren(state.meta && state.meta.error ? "" : emptyMsg("No data yet.")); toolbar(); return; }
   try {
     if (state.tab === "ideas") {
@@ -462,7 +549,7 @@ function emptyMsg(msg) { return h("div", { class:"empty", text: msg }); }
 function hashParams() { return new URLSearchParams(location.hash.slice(1)); }
 function applyHashState() {
   const p = hashParams();
-  if (["ideas", "abroad", "genres", "movers"].includes(p.get("tab"))) state.tab = p.get("tab");
+  if (["ideas", "abroad", "genres", "movers", "saved"].includes(p.get("tab"))) state.tab = p.get("tab");
   if (["cards", "table"].includes(p.get("view"))) state.view = p.get("view");
 }
 function openFromHash() {
@@ -508,7 +595,7 @@ function openDrawer(i, trigger) {
       h("div", { class:"titles" }, h("h2", { id:"dr-title", style:"margin:0;font-size:19px", text: i.name }), h("div", { class:"seller", text: i.seller || "Unknown seller" }), h("div", { style:"margin-top:8px" }, tags(i))),
       h("button", { class:"close", "aria-label":"Close details", onclick: closeDrawer, text:"×" })),
     h("div", { class:"body" },
-      h("div", { class:"actions" }, storeButton(i.url)),
+      h("div", { class:"actions" }, saveButton(i), storeButton(i.url)),
       h("div", { class:"stats" }, stat("Score", i.score.toFixed(2)), stat("Grossing rank", "#" + i.gross_rank), stat("Free rank", i.free_rank ? "#" + i.free_rank : "not in top 100"),
         stat("Ratings", fmt(i.rating_count)), stat("Stars", i.rating ? i.rating.toFixed(1) : "-"),
         stat("Last update", i.updated_days == null ? "-" : i.updated_days + " days ago"), stat("Released", i.released_days == null ? "-" : i.released_days + " days ago"),
@@ -554,7 +641,7 @@ $("refresh").addEventListener("click", async () => {
   catch (e) { banner(e.message, true); }
   finally { btn.disabled = false; btn.textContent = "Refresh from GitHub"; }
 });
-async function boot(keepDate) { state.items = []; try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await draw(true); }
+async function boot(keepDate) { state.items = []; loadSaved(); try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await draw(true); }
 applyHashState();
 boot(false);
 </script>

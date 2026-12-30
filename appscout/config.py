@@ -39,6 +39,10 @@ class Config:
         return ROOT / self.db_path
 
     @property
+    def saved_file(self) -> Path:
+        return self.db_file.parent / "saved.json"  # next to the database; data/ is git-ignored
+
+    @property
     def reports_path(self) -> Path:
         return ROOT / self.reports_dir
 
