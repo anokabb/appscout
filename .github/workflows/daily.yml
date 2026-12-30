@@ -1,0 +1,43 @@
+name: appscout daily
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # daily, 06:17 UTC
+  workflow_dispatch: {}      # allows a manual run from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: appscout
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore history from the data branch
+        run: scripts/restore_data.sh
+
+      - name: Tests
+        run: python -m unittest discover -s tests
+
+      - name: Fetch charts and build report
+        run: python -m appscout run
+
+      - name: Show report in the run summary
+        run: |
+          latest="$(ls -1 reports/*.md | tail -n 1)"
+          cat "$latest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish data and reports to the data branch
+        run: scripts/publish_data.sh

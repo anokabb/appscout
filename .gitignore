@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Run data lives on the `data` branch (written by the workflow), not on main.
+data/
+reports/
+*.plist

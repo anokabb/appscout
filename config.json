@@ -1,0 +1,45 @@
+{
+  "provider": "apple",
+  "countries": [
+    "us",
+    "ca",
+    "gb",
+    "de",
+    "fr",
+    "nl",
+    "ch",
+    "se",
+    "no",
+    "dk"
+  ],
+  "genres": {
+    "6007": "Productivity",
+    "6002": "Utilities",
+    "6013": "Health & Fitness",
+    "6017": "Education",
+    "6006": "Reference"
+  },
+  "chart_limit": 100,
+  "max_ratings": 25000,
+  "monetization": "subscription",
+  "max_build_weeks": 2,
+  "top_ideas": 25,
+  "history_days": 7,
+  "request_delay_seconds": 0.4,
+  "db_path": "data/appscout.db",
+  "reports_dir": "reports",
+  "max_ratings_by_country": {
+    "us": 25000,
+    "ca": 5000,
+    "gb": 8000,
+    "de": 6000,
+    "fr": 5000,
+    "nl": 1500,
+    "ch": 1000,
+    "se": 1500,
+    "no": 800,
+    "dk": 800
+  },
+  "primary_country": "us",
+  "abroad_ideas": 10
+}
