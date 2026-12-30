@@ -44,17 +44,17 @@ jobs:
           latest="$(ls -1 reports/*.md | tail -n 1)"
           cat "$latest" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build the static dashboard
+        run: python -m appscout export --out "$RUNNER_TEMP/site"
+
       - name: Publish data and reports to the data branch
         run: scripts/publish_data.sh
-
-      - name: Build the static dashboard
-        run: python -m appscout export --out site
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: ${{ runner.temp }}/site
 
       - name: Deploy to GitHub Pages
         id: deploy
