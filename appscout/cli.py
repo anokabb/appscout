@@ -90,6 +90,8 @@ def main(argv=None) -> int:
     d = sub.add_parser("dashboard", help="start the local dashboard (local data or the GitHub data branch)")
     d.add_argument("--port", type=int, default=0)
     d.add_argument("--no-open", action="store_true", help="do not open the browser")
+    e = sub.add_parser("export", help="write a static copy of the dashboard (for GitHub Pages)")
+    e.add_argument("--out", default="site", help="output folder (default: site)")
     s = sub.add_parser("schedule", help="generate a launchd plist for a daily run")
     s.add_argument("--hour", type=int, default=8)
     args = p.parse_args(argv)
@@ -102,6 +104,10 @@ def main(argv=None) -> int:
         cmd_schedule(args.hour)
         return 0
     cfg = load_config()
+    if args.cmd == "export":
+        from .export import export_site
+        print("Wrote static site to %s" % export_site(cfg, Path(args.out)))
+        return 0
     db = Database(cfg.db_file)
     try:
         if args.cmd in ("fetch", "run"):

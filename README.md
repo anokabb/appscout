@@ -33,3 +33,9 @@ page. Momentum and new-entrant signals need at least two snapshots a few days ap
 
 The dashboard shows app icons and screenshots (served from Apple's image CDN only), a details drawer, card and table layouts,
 and supports deep links: `#tab=abroad|genres|movers`, `#view=table`, `#open=<app id>`.
+
+## Hosted dashboard (GitHub Pages)
+
+Each daily run also builds a static copy of the dashboard (`python3 -m appscout export --out site`) and deploys it to
+GitHub Pages. The public copy shows the latest snapshot only, with the top 150 ideas per country. The Pages site is
+public even though the repo is private.

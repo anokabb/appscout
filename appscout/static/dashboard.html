@@ -116,6 +116,7 @@
   .lb button:hover, .lb button:focus-visible { background:rgba(255,255,255,.28); outline:2px solid #fff; }
   .lb .x { top:16px; right:16px; } .lb .prev { left:16px; top:50%; margin-top:-24px; } .lb .next { right:16px; top:50%; margin-top:-24px; }
   .lb .count { position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font-size:13px; opacity:.85; }
+  html[data-static] #source, html[data-static] #refresh, html[data-static] .maxr { display:none !important; }
   .shots-empty { color:var(--muted); font-size:13px; padding:8px 0; }
   .actions { display:flex; gap:8px; margin-top:auto; }
   .actions .btn { flex:1; text-align:center; padding:8px 10px; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
@@ -291,7 +292,23 @@ function storeButton(url) {
   return ok ? h("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open in App Store", extIcon()) : null;
 }
 
+const STATIC_SITE = document.documentElement.dataset.static === "1";
+// Public Pages build: answer the same API calls from pre-built JSON, filtering in the browser.
+async function staticApi(path, p) {
+  const r = await fetch("data/" + path.split("/").pop() + ".json");
+  if (!r.ok) throw new Error("Could not load data (" + r.status + ")");
+  const d = await r.json();
+  if (path !== "/api/ideas") return d;
+  const text = (p.q || "").toLowerCase();
+  let items = d.items.filter(i => (p.country === "all" || i.country === p.country) && (!p.genre || i.genre === p.genre)
+    && (!text || i.name.toLowerCase().includes(text) || i.seller.toLowerCase().includes(text))
+    && (p.hide_complex !== "1" || !i.flags.some(f => f.startsWith("complex"))));
+  const keys = { score:i => -i.score, gross:i => i.gross_rank, ratings:i => i.rating_count, climb:i => -(i.rank_change == null ? -999 : i.rank_change) };
+  items.sort((a, b) => (keys[p.sort] || keys.score)(a) - (keys[p.sort] || keys.score)(b));
+  return { date:d.date, total:items.length, items:items.slice(0, Number(p.limit) || 100) };
+}
 async function api(path, params) {
+  if (STATIC_SITE) return staticApi(path, params || {});
   const qs = new URLSearchParams({ source: state.source, ...(params || {}) });
   for (const [k, v] of [...qs]) if (v === "" || v == null) qs.delete(k);
   const r = await fetch(path + "?" + qs);
@@ -339,7 +356,7 @@ function toolbar() {
     sel("f-genre", "Genre", [{ v:"", t:"All genres" }, ...m.genres.map(g => ({ v:g, t:g }))], state.genre, v => { state.genre = v; reload(); }),
     h("input", { type:"search", "aria-label":"Search apps", placeholder:"Search apps or sellers", value:state.q,
       oninput: debounce(e => { state.q = e.target.value; reload(); }) }),
-    h("input", { type:"number", min:"0", style:"width:210px", "aria-label":"Maximum ratings",
+    h("input", { type:"number", min:"0", class:"maxr", style:"width:210px", "aria-label":"Maximum ratings",
       placeholder:"Max ratings (" + fmt(m.limits[state.country] || m.limits[m.primary]) + ")", value:state.maxRatings,
       onchange: e => { state.maxRatings = e.target.value; reload(); } }),
     sel("f-sort", "Sort", [{ v:"score", t:"Best score" }, { v:"gross", t:"Top grossing" }, { v:"ratings", t:"Fewest ratings" }, { v:"climb", t:"Biggest climb" }],
