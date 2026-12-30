@@ -74,10 +74,17 @@ def main(argv=None) -> int:
     r = sub.add_parser("report", help="build a report from stored data")
     r.add_argument("--date", default="", help="snapshot date YYYY-MM-DD (default: latest)")
     sub.add_parser("run", help="fetch, then report (use this for the daily job)")
+    d = sub.add_parser("dashboard", help="start the local dashboard (local data or the GitHub data branch)")
+    d.add_argument("--port", type=int, default=0)
+    d.add_argument("--no-open", action="store_true", help="do not open the browser")
     s = sub.add_parser("schedule", help="generate a launchd plist for a daily run")
     s.add_argument("--hour", type=int, default=8)
     args = p.parse_args(argv)
 
+    if args.cmd == "dashboard":
+        from .dashboard import serve
+        serve(args.port or None, not args.no_open)
+        return 0
     if args.cmd == "schedule":
         cmd_schedule(args.hour)
         return 0

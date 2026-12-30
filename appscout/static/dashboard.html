@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>appscout</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2128; --muted:#667085; --line:#e4e7ec; --accent:#2563eb; --good:#067647; --warn:#b54708; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#171a21; --text:#e6e8ec; --muted:#98a2b3; --line:#2a2f3a; --accent:#6ea0ff; --good:#47cd89; --warn:#fdb022; --bad:#f97066; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  select, input, button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; }
+  .seg button:first-child { border-radius:6px 0 0 6px; margin-left:0; } .seg button:last-child { border-radius:0 6px 6px 0; }
+  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); position:relative; }
+  .muted { color:var(--muted); } .grow { flex:1; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; }
+  nav button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:8px 12px; }
+  nav button.on { border-bottom-color:var(--accent); color:var(--accent); font-weight:600; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 20px; }
+  main { padding:0 20px 40px; }
+  .banner { margin:12px 20px 0; padding:10px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card); }
+  .banner.err { border-color:var(--bad); color:var(--bad); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  tr:last-child td { border-bottom:none; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  .name { font-weight:600; }
+  .why { color:var(--muted); font-size:13px; margin-top:2px; }
+  .flag { color:var(--warn); font-size:13px; margin-top:2px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); margin-right:4px; color:var(--muted); }
+  .tag.good { color:var(--good); border-color:var(--good); } .tag.warn { color:var(--warn); border-color:var(--warn); }
+  .score { font-weight:700; }
+  h2 { font-size:15px; margin:22px 0 8px; }
+  .empty { padding:30px; text-align:center; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>appscout</h1>
+  <div class="seg" id="source">
+    <button data-v="local" class="on">Local data</button>
+    <button data-v="github">GitHub data</button>
+  </div>
+  <button id="refresh" class="primary" hidden>Refresh from GitHub</button>
+  <label class="muted">Snapshot <select id="date"></select></label>
+  <span class="grow"></span>
+  <span class="muted" id="status"></span>
+</header>
+<div id="banner"></div>
+<nav id="tabs">
+  <button data-v="ideas" class="on">Top ideas</button>
+  <button data-v="abroad">Rising abroad</button>
+  <button data-v="genres">Genres</button>
+  <button data-v="movers">Movers</button>
+</nav>
+<div class="controls" id="controls"></div>
+<main id="view"></main>
+
+<script>
+"use strict";
+const state = { source: "local", tab: "ideas", meta: null, date: "", country: "", genre: "", q: "", sort: "score", maxRatings: "", hideComplex: false };
+
+// Safe DOM builder: text is always set via textContent, never as HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v; else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const fmt = n => (n == null ? "-" : Number(n).toLocaleString());
+const $ = id => document.getElementById(id);
+
+// App Store links always open in a new tab. Only genuine App Store URLs become links.
+function appLink(name, url) {
+  const ok = typeof url === "string" && url.startsWith("https://apps.apple.com/");
+  return ok ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "name", text: name })
+            : h("span", { class: "name", text: name });
+}
+
+async function api(path, params) {
+  const qs = new URLSearchParams({ source: state.source, ...(params || {}) });
+  for (const [k, v] of [...qs]) if (v === "" || v == null) qs.delete(k);
+  const r = await fetch(path + "?" + qs);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+function banner(msg, err) {
+  const b = $("banner"); b.replaceChildren();
+  if (msg) b.append(h("div", { class: "banner" + (err ? " err" : ""), text: msg }));
+}
+
+async function loadMeta(keepDate) {
+  state.meta = await api("/api/meta");
+  const m = state.meta;
+  if (!state.country) state.country = m.primary;
+  $("refresh").hidden = state.source !== "github";
+  const sel = $("date"); sel.replaceChildren();
+  [...m.dates].reverse().forEach(d => sel.append(h("option", { value: d, text: d })));
+  state.date = keepDate && m.dates.includes(state.date) ? state.date : (m.dates[m.dates.length - 1] || "");
+  sel.value = state.date;
+  const gh = m.github_cache;
+  $("status").textContent = state.source === "github"
+    ? (gh ? "published " + gh.published_at.replace("T", " ").replace("Z", " UTC") : "not downloaded yet")
+    : (m.local_available ? m.dates.length + " snapshot(s)" : "no local data");
+  if (m.error) { banner(m.error, true); } else { banner(m.dates.length < 2 ?
+    "Only one snapshot so far: rising and mover signals fill in after a few days of history." : ""); }
+}
+
+function select(id, options, value, onchange) {
+  const s = h("select", { id, onchange: e => onchange(e.target.value) },
+    options.map(o => h("option", { value: o.v, text: o.t })));
+  s.value = value; return s;
+}
+function controls() {
+  const c = $("controls"); c.replaceChildren();
+  const m = state.meta; if (!m) return;
+  const countries = [{ v: "all", t: "All countries" }, ...m.countries.map(x => ({ v: x, t: x.toUpperCase() }))];
+  if (state.tab === "ideas") {
+    c.append(
+      select("f-country", countries, state.country, v => { state.country = v; render(); }),
+      select("f-genre", [{ v: "", t: "All genres" }, ...m.genres.map(g => ({ v: g, t: g }))], state.genre, v => { state.genre = v; render(); }),
+      h("input", { type: "search", placeholder: "Search name or seller", value: state.q,
+        oninput: debounce(e => { state.q = e.target.value; render(); }) }),
+      h("input", { type: "number", min: "0", style: "width:150px", placeholder: "Max ratings (" + fmt(m.limits[state.country] || "") + ")",
+        value: state.maxRatings, onchange: e => { state.maxRatings = e.target.value; render(); } }),
+      select("f-sort", [{ v: "score", t: "Sort: score" }, { v: "gross", t: "Sort: grossing rank" },
+        { v: "ratings", t: "Sort: fewest ratings" }, { v: "climb", t: "Sort: biggest climb" }], state.sort, v => { state.sort = v; render(); }),
+      h("label", { class: "muted" }, h("input", { type: "checkbox", checked: state.hideComplex ? "checked" : false,
+        onchange: e => { state.hideComplex = e.target.checked; render(); } }), " Hide complex apps"));
+  }
+}
+function debounce(fn) { let t; return e => { clearTimeout(t); t = setTimeout(() => fn(e), 250); }; }
+
+function ideaCell(i) {
+  const cell = h("td", {}, appLink(i.name, i.url), h("div", { class: "why", text: i.reasons.join("; ") }));
+  if (i.flags.length) cell.append(h("div", { class: "flag", text: i.flags.join("; ") }));
+  cell.append(h("div", { class: "why", text: (i.seller || "unknown seller") + " · " + Math.round(i.size_mb) + " MB" }));
+  return cell;
+}
+function ideasTable(items, startAt) {
+  if (!items.length) return h("div", { class: "empty", text: "No apps match these filters." });
+  const head = ["#", "App", "Genre", "Ctry", "Gross", "Free", "Ratings", "Stars", "Climb", "Score"];
+  return h("table", {}, h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 4 ? "num" : "", text: t })))),
+    h("tbody", {}, items.map((i, n) => h("tr", {},
+      h("td", { class: "muted", text: (startAt || 1) + n }), ideaCell(i),
+      h("td", { text: i.genre }), h("td", { text: i.country.toUpperCase() }),
+      h("td", { class: "num", text: "#" + i.gross_rank }), h("td", { class: "num", text: i.free_rank ? "#" + i.free_rank : "-" }),
+      h("td", { class: "num", text: fmt(i.rating_count) }), h("td", { class: "num", text: i.rating ? i.rating.toFixed(1) : "-" }),
+      h("td", { class: "num", text: i.rank_change == null ? "-" : (i.rank_change > 0 ? "+" : "") + i.rank_change }),
+      h("td", { class: "num score", text: i.score.toFixed(2) })))));
+}
+
+async function render() {
+  const v = $("view"); controls();
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === state.tab));
+  if (!state.date) { v.replaceChildren(h("div", { class: "empty", text: state.meta && state.meta.error ? "" : "No data." })); return; }
+  v.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
+  const base = { date: state.date, country: state.country };
+  try {
+    if (state.tab === "ideas") {
+      const d = await api("/api/ideas", { ...base, genre: state.genre, q: state.q, sort: state.sort,
+        max_ratings: state.maxRatings, hide_complex: state.hideComplex ? "1" : "", limit: 100 });
+      v.replaceChildren(h("h2", { text: d.total + " matching apps (showing " + d.items.length + ")" }), ideasTable(d.items));
+    } else if (state.tab === "abroad") {
+      const d = await api("/api/abroad", { date: state.date });
+      v.replaceChildren(h("h2", { text: "Rising in other markets" }),
+        h("p", { class: "muted", text: "Apps already in the " + d.primary.toUpperCase() + " grossing chart come last. 'Not in chart' means not in the top 100 of the tracked genres, so check the app's page." }),
+        abroadTable(d.items));
+    } else if (state.tab === "genres") {
+      const d = await api("/api/genres", { date: state.date });
+      v.replaceChildren(genreTable(d.items));
+    } else if (state.tab === "movers") {
+      const d = await api("/api/movers", { date: state.date });
+      v.replaceChildren(moversView(d));
+    }
+  } catch (e) { v.replaceChildren(h("div", { class: "empty", text: e.message })); }
+}
+
+function abroadTable(items) {
+  if (!items.length) return h("div", { class: "empty", text: "Nothing matched." });
+  return h("table", {}, h("thead", {}, h("tr", {}, ["#", "App", "Where it grosses", "Status", "Ratings", "Score"].map((t, k) => h("th", { class: k >= 4 ? "num" : "", text: t })))),
+    h("tbody", {}, items.map((r, n) => h("tr", {},
+      h("td", { class: "muted", text: n + 1 }), ideaCell(r.idea),
+      h("td", { text: r.countries.map(c => c[0].toUpperCase() + " #" + c[1]).join(", ") }),
+      h("td", {}, h("span", { class: "tag " + (r.in_primary ? "" : "good"), text: r.in_primary ? "in " + state.meta.primary.toUpperCase() + " #" + r.primary_rank : "not in chart" }),
+        r.rising ? h("span", { class: "tag good", text: "rising" }) : null,
+        r.multi ? h("span", { class: "tag", text: r.countries.length + " markets" }) : null),
+      h("td", { class: "num", text: fmt(r.idea.rating_count) }), h("td", { class: "num score", text: r.idea.score.toFixed(2) })))));
+}
+function genreTable(items) {
+  if (!items.length) return h("div", { class: "empty", text: "No data." });
+  const head = ["Country", "Genre", "Free grossing apps", "Limit", "Within limit", "Under 2,000 ratings", "Median ratings"];
+  return h("table", {}, h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 2 ? "num" : "", text: t })))),
+    h("tbody", {}, items.map(r => h("tr", {}, h("td", { text: r.country.toUpperCase() }), h("td", { text: r.genre }),
+      h("td", { class: "num", text: r.free_grossing_apps }), h("td", { class: "num", text: fmt(r.limit) }),
+      h("td", { class: "num", text: r.within_limit + " (" + Math.round(r.share_within_limit * 100) + "%)" }),
+      h("td", { class: "num", text: r.under_2000 }), h("td", { class: "num", text: fmt(r.median_ratings) })))));
+}
+function moversView(d) {
+  const part = (title, m) => {
+    if (!m.past_date) return [h("h2", { text: title }), h("div", { class: "empty", text: "Needs at least two snapshots a few days apart." })];
+    const list = (label, rows, fmtRow) => [h("h3", { class: "muted", text: label }),
+      rows.length ? h("ul", {}, rows.map(fmtRow)) : h("div", { class: "muted", text: "none" })];
+    return [h("h2", { text: title + " since " + m.past_date }),
+      ...list("Climbers", m.climbers, x => h("li", {}, appLink(x.name, x.url), " (" + x.genre + ", " + x.country.toUpperCase() + "): up " + x.change + " to #" + x.rank + ", " + fmt(x.ratings) + " ratings")),
+      ...list("New in grossing chart", m.new, x => h("li", {}, appLink(x.name, x.url), " (" + x.genre + ", " + x.country.toUpperCase() + "): #" + x.rank + ", " + fmt(x.ratings) + " ratings"))];
+  };
+  return h("div", {}, part("Movers in " + state.meta.primary.toUpperCase(), d.primary), part("Movers in other markets", d.others));
+}
+
+// --- wiring
+$("source").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b || b.dataset.v === state.source) return;
+  state.source = b.dataset.v;
+  document.querySelectorAll("#source button").forEach(x => x.classList.toggle("on", x === b));
+  await boot(false);
+});
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.tab = b.dataset.v; render(); } });
+$("date").addEventListener("change", e => { state.date = e.target.value; render(); });
+$("refresh").addEventListener("click", async () => {
+  const btn = $("refresh"); btn.disabled = true; btn.textContent = "Downloading…";
+  try { await api("/api/refresh"); await boot(true); }
+  catch (e) { banner(e.message, true); }
+  finally { btn.disabled = false; btn.textContent = "Refresh from GitHub"; }
+});
+async function boot(keepDate) { try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await render(); }
+boot(false);
+</script>
+</body>
+</html>

@@ -41,5 +41,7 @@
     "dk": 800
   },
   "primary_country": "us",
-  "abroad_ideas": 10
+  "abroad_ideas": 10,
+  "github_repo": "anokabb/appscout",
+  "dashboard_port": 8765
 }

@@ -26,6 +26,8 @@ class Config:
     top_ideas: int = 25
     history_days: int = 7
     request_delay_seconds: float = 0.4
+    github_repo: str = ""  # owner/name; the dashboard reads the `data` branch from here
+    dashboard_port: int = 8765
     db_path: str = "data/appscout.db"
     reports_dir: str = "reports"
 
