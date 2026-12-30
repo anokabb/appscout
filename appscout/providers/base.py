@@ -7,7 +7,7 @@ paid source (Appfigures, GetAppNiche, ...) can implement `fetch_estimates`.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 # Chart names used across the project.
@@ -37,6 +37,8 @@ class AppInfo:
     size_mb: float = 0.0
     description: str = ""
     url: str = ""
+    icon_url: str = ""
+    screenshots: List[str] = field(default_factory=list)
 
 
 @dataclass

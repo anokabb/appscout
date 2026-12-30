@@ -3,91 +3,292 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>appscout</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2128; --muted:#667085; --line:#e4e7ec; --accent:#2563eb; --good:#067647; --warn:#b54708; --bad:#b42318; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f1115; --card:#171a21; --text:#e6e8ec; --muted:#98a2b3; --line:#2a2f3a; --accent:#6ea0ff; --good:#47cd89; --warn:#fdb022; --bad:#f97066; }
+  :root {
+    --bg:#f4f6fb; --surface:#ffffff; --surface-2:#f0f3f9; --text:#0f172a; --muted:#566178; --line:#e0e5ef;
+    --primary:#1d4ed8; --on-primary:#ffffff; --primary-soft:#e6edff;
+    --good:#047857; --good-soft:#d9f5ea; --warn:#92400e; --warn-soft:#fdf0d5; --bad:#b42318; --bad-soft:#fde8e6;
+    --shadow:0 1px 2px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.05);
+    --radius:14px; --focus:#2563eb;
+    --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
-  header h1 { font-size:16px; margin:0 8px 0 0; }
-  select, input, button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
-  button { cursor:pointer; } button:hover { border-color:var(--accent); }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; }
-  .seg button:first-child { border-radius:6px 0 0 6px; margin-left:0; } .seg button:last-child { border-radius:0 6px 6px 0; }
-  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); position:relative; }
-  .muted { color:var(--muted); } .grow { flex:1; }
-  nav { display:flex; gap:4px; padding:10px 20px 0; }
-  nav button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:8px 12px; }
-  nav button.on { border-bottom-color:var(--accent); color:var(--accent); font-weight:600; }
-  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 20px; }
-  main { padding:0 20px 40px; }
-  .banner { margin:12px 20px 0; padding:10px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card); }
-  .banner.err { border-color:var(--bad); color:var(--bad); }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
-  tr:last-child td { border-bottom:none; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0b1020; --surface:#121a2f; --surface-2:#18223c; --text:#e8ecf7; --muted:#a0abc3; --line:#26324f;
+      --primary:#7aa2ff; --on-primary:#0b1020; --primary-soft:#1c2a52;
+      --good:#4ade9f; --good-soft:#123a2d; --warn:#fbbf5e; --warn-soft:#3b2e12; --bad:#ff8a80; --bad-soft:#3d1c1a;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.25); --focus:#9db9ff;
+    }
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font:15px/1.5 var(--font); background:var(--bg); color:var(--text); }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:2px; border-radius:6px; }
+  button, select, input { font:inherit; color:var(--text); }
+  button { cursor:pointer; }
+  a { color:var(--primary); text-decoration:none; } a:hover { text-decoration:underline; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .skip { position:absolute; left:-999px; top:8px; background:var(--primary); color:var(--on-primary); padding:8px 12px; border-radius:8px; z-index:100; }
+  .skip:focus { left:8px; }
+
+  /* ---------- top bar ---------- */
+  .top { position:sticky; top:0; z-index:20; background:color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line); }
+  .top-in { max-width:1360px; margin:0 auto; padding:10px 20px; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; letter-spacing:-.01em; margin-right:6px; }
+  .brand svg { width:26px; height:26px; }
+  .grow { flex:1; }
+  .seg { display:inline-flex; background:var(--surface-2); border-radius:10px; padding:3px; gap:2px; }
+  .seg button { border:0; background:transparent; padding:7px 13px; border-radius:8px; min-height:36px; color:var(--muted); font-weight:500; transition:background .18s, color .18s; }
+  .seg button:hover { color:var(--text); }
+  .seg button[aria-pressed="true"] { background:var(--surface); color:var(--text); box-shadow:var(--shadow); font-weight:600; }
+  .btn { border:1px solid var(--line); background:var(--surface); padding:8px 14px; border-radius:10px; min-height:40px; font-weight:500; transition:border-color .18s, background .18s; }
+  .btn:hover { border-color:var(--primary); }
+  .btn.primary { background:var(--primary); color:var(--on-primary); border-color:var(--primary); font-weight:600; }
+  .btn[disabled] { opacity:.5; cursor:not-allowed; }
+  .status { color:var(--muted); font-size:13px; }
+  .field { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; }
+  select, input[type=search], input[type=number] { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 11px; min-height:40px; }
+  select:hover, input:hover { border-color:color-mix(in srgb, var(--primary) 50%, var(--line)); }
+
+  /* ---------- tabs + toolbar ---------- */
+  .wrap { max-width:1360px; margin:0 auto; padding:0 20px; }
+  .tabs { display:flex; gap:4px; padding-top:14px; overflow-x:auto; max-width:100%; }
+  .tabs button { border:0; background:none; padding:10px 14px; min-height:44px; color:var(--muted); font-weight:500; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tabs button:hover { color:var(--text); }
+  .tabs button[aria-selected="true"] { color:var(--primary); border-bottom-color:var(--primary); font-weight:650; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px 0 6px; }
+  .toolbar > * { max-width:100%; }
+  @media (max-width:600px) { .toolbar input[type=search], .toolbar input[type=number], .toolbar select { flex:1 1 100%; width:auto !important; } .top-in { padding:10px 14px; } .wrap { padding:0 14px; } }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); background:var(--surface); padding:6px 12px; border-radius:99px; min-height:36px; font-weight:500; font-size:13px; color:var(--muted); transition:all .18s; }
+  .chip:hover { border-color:var(--primary); color:var(--text); }
+  .chip[aria-pressed="true"] { background:var(--primary); border-color:var(--primary); color:var(--on-primary); font-weight:600; }
+  .check { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:14px; min-height:40px; cursor:pointer; }
+  .check input { width:18px; height:18px; accent-color:var(--primary); }
+  .summary { color:var(--muted); padding:8px 0 12px; font-size:14px; }
+  .banner { margin:12px 0 0; padding:11px 14px; border-radius:10px; border:1px solid var(--line); background:var(--primary-soft); }
+  .banner.err { background:var(--bad-soft); border-color:var(--bad); color:var(--bad); }
+
+  /* ---------- cards ---------- */
+  .grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; padding-bottom:30px; }
+  @media (min-width:900px) {
+    .grid .card { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 520px); grid-template-areas:"head shots" "tags shots" "why shots" "actions shots"; column-gap:24px; row-gap:10px; align-content:start; }
+    .grid .card > .head { grid-area:head; } .grid .card > .tags { grid-area:tags; } .grid .card > .why { grid-area:why; }
+    .grid .card > .shots, .grid .card > .shots-empty { grid-area:shots; align-self:center; }
+    .grid .card > .actions { grid-area:actions; margin-top:4px; }
+    .grid .card > .actions .btn { flex:none; padding:8px 18px; }
+    .card.sk { min-height:260px; }
+  }
+  .grid > *, .drawer .body > *, .titles { min-width:0; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; display:flex; flex-direction:column; gap:12px; transition:transform .18s, border-color .18s; }
+  .card:hover { border-color:color-mix(in srgb, var(--primary) 45%, var(--line)); transform:translateY(-1px); }
+  .head { display:flex; gap:13px; align-items:flex-start; }
+  .icon { flex:none; width:64px; height:64px; border-radius:15px; background:var(--surface-2); object-fit:cover; border:1px solid var(--line); }
+  .icon.lg { width:88px; height:88px; border-radius:20px; }
+  .titles { min-width:0; flex:1; }
+  .name { font-weight:650; font-size:16px; line-height:1.3; color:var(--text); display:block; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  a.name:hover { color:var(--primary); }
+  .seller { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meter { flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; background:conic-gradient(var(--primary) calc(var(--v) * 1%), var(--surface-2) 0); position:relative; }
+  .meter::before { content:""; position:absolute; inset:5px; background:var(--surface); border-radius:50%; }
+  .meter span { position:relative; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:550; padding:3px 9px; border-radius:99px; background:var(--surface-2); color:var(--text); }
+  .tag.good { background:var(--good-soft); color:var(--good); }
+  .tag.warn { background:var(--warn-soft); color:var(--warn); }
+  .tag.blue { background:var(--primary-soft); color:var(--primary); }
+  .tag svg { width:12px; height:12px; }
+  .why { margin:0; padding:0; list-style:none; color:var(--muted); font-size:13px; display:grid; gap:3px; }
+  .why li { padding-left:16px; position:relative; }
+  .why li::before { content:""; position:absolute; left:3px; top:.55em; width:6px; height:6px; border-radius:50%; background:var(--primary); opacity:.7; }
+  .why li.flag { color:var(--warn); } .why li.flag::before { background:var(--warn); }
+  .shots { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; padding-bottom:4px; scrollbar-width:thin; }
+  .shot { flex:none; height:210px; aspect-ratio:9/19.5; border-radius:12px; background:var(--surface-2); object-fit:cover; scroll-snap-align:start; border:1px solid var(--line); }
+  .shot.lg { height:430px; }
+  .shot.wide { aspect-ratio:auto; width:auto; }
+  .shot { cursor:zoom-in; } .shot:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+  .lb { position:fixed; inset:0; z-index:100; background:rgba(8,12,20,.92); display:none; align-items:center; justify-content:center; }
+  .lb.on { display:flex; }
+  .lb img { max-width:min(92vw, 560px); max-height:88vh; border-radius:18px; box-shadow:0 20px 60px rgba(0,0,0,.5); background:var(--surface-2); }
+  .lb button { position:absolute; width:48px; height:48px; border-radius:50%; border:0; background:rgba(255,255,255,.14); color:#fff; font-size:26px; line-height:1; cursor:pointer; }
+  .lb button:hover, .lb button:focus-visible { background:rgba(255,255,255,.28); outline:2px solid #fff; }
+  .lb .x { top:16px; right:16px; } .lb .prev { left:16px; top:50%; margin-top:-24px; } .lb .next { right:16px; top:50%; margin-top:-24px; }
+  .lb .count { position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font-size:13px; opacity:.85; }
+  .shots-empty { color:var(--muted); font-size:13px; padding:8px 0; }
+  .actions { display:flex; gap:8px; margin-top:auto; }
+  .actions .btn { flex:1; text-align:center; padding:8px 10px; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .actions a.btn:hover { text-decoration:none; }
+
+  /* ---------- skeleton ---------- */
+  .skel { position:relative; overflow:hidden; background:var(--surface-2); border-radius:10px; }
+  .skel::after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 8%, transparent), transparent); animation:sh 1.3s infinite; }
+  @keyframes sh { to { transform:translateX(100%); } }
+  .card.sk { min-height:330px; }
+
+  /* ---------- table views ---------- */
+  .tablewrap { overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { font-size:12px; color:var(--muted); font-weight:650; text-transform:uppercase; letter-spacing:.04em; background:var(--surface-2); position:sticky; top:0; }
+  tr:last-child td { border-bottom:0; }
   td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
-  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
-  .name { font-weight:600; }
-  .why { color:var(--muted); font-size:13px; margin-top:2px; }
-  .flag { color:var(--warn); font-size:13px; margin-top:2px; }
-  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); margin-right:4px; color:var(--muted); }
-  .tag.good { color:var(--good); border-color:var(--good); } .tag.warn { color:var(--warn); border-color:var(--warn); }
-  .score { font-weight:700; }
-  h2 { font-size:15px; margin:22px 0 8px; }
-  .empty { padding:30px; text-align:center; color:var(--muted); }
+  tbody tr:hover { background:var(--surface-2); }
+  .cellapp { display:flex; align-items:center; gap:11px; min-width:230px; }
+  .cellapp .icon { width:40px; height:40px; border-radius:10px; }
+  .bar { height:8px; border-radius:99px; background:var(--surface-2); min-width:90px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--primary); border-radius:99px; }
+  h2 { font-size:17px; margin:20px 0 10px; letter-spacing:-.01em; }
+  h3 { font-size:14px; color:var(--muted); margin:16px 0 8px; font-weight:600; }
+  .list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+  .list li { display:flex; align-items:center; gap:11px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
+  .list .icon { width:40px; height:40px; border-radius:10px; }
+  .empty { text-align:center; color:var(--muted); padding:50px 20px; background:var(--surface); border:1px dashed var(--line); border-radius:var(--radius); }
+  .empty .btn { margin-top:12px; }
+  .more { display:flex; justify-content:center; padding:4px 0 36px; }
+
+  /* ---------- drawer ---------- */
+  .scrim { position:fixed; inset:0; background:rgba(5,10,25,.55); opacity:0; pointer-events:none; transition:opacity .22s; z-index:40; }
+  .scrim.on { opacity:1; pointer-events:auto; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(640px, 100vw); background:var(--surface); z-index:50; transform:translateX(102%); transition:transform .26s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; box-shadow:-10px 0 40px rgba(0,0,0,.25); }
+  .drawer.on { transform:none; }
+  .drawer header { display:flex; gap:14px; align-items:center; padding:16px 18px; border-bottom:1px solid var(--line); }
+  .drawer .body { overflow-y:auto; padding:18px; display:grid; grid-template-columns:minmax(0, 1fr); gap:18px; align-content:start; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; }
+  .stat { background:var(--surface-2); border-radius:12px; padding:10px 12px; }
+  .stat b { display:block; font-size:19px; font-variant-numeric:tabular-nums; }
+  .stat span { color:var(--muted); font-size:12px; }
+  .close { margin-left:auto; border:0; background:var(--surface-2); width:44px; height:44px; border-radius:12px; font-size:22px; line-height:1; }
+  .desc { color:var(--muted); white-space:pre-line; margin:0; font-size:14px; }
+
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>appscout</h1>
-  <div class="seg" id="source">
-    <button data-v="local" class="on">Local data</button>
-    <button data-v="github">GitHub data</button>
+<a class="skip" href="#view">Skip to results</a>
+
+<div class="top"><div class="top-in">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M8 21l5-6 4 4 7-9" fill="none" stroke="var(--on-primary)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    appscout
   </div>
-  <button id="refresh" class="primary" hidden>Refresh from GitHub</button>
-  <label class="muted">Snapshot <select id="date"></select></label>
+  <div class="seg" id="source" role="group" aria-label="Data source">
+    <button data-v="local" aria-pressed="true">Local data</button>
+    <button data-v="github" aria-pressed="false">GitHub data</button>
+  </div>
+  <button id="refresh" class="btn primary" hidden>Refresh from GitHub</button>
+  <label class="field">Snapshot <select id="date" aria-label="Snapshot date"></select></label>
   <span class="grow"></span>
-  <span class="muted" id="status"></span>
-</header>
-<div id="banner"></div>
-<nav id="tabs">
-  <button data-v="ideas" class="on">Top ideas</button>
-  <button data-v="abroad">Rising abroad</button>
-  <button data-v="genres">Genres</button>
-  <button data-v="movers">Movers</button>
-</nav>
-<div class="controls" id="controls"></div>
-<main id="view"></main>
+  <span class="status" id="status" aria-live="polite"></span>
+</div></div>
+
+<div class="wrap">
+  <div id="banner" role="status"></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-v="ideas" aria-selected="true">Top ideas</button>
+    <button role="tab" data-v="abroad" aria-selected="false">Rising abroad</button>
+    <button role="tab" data-v="genres" aria-selected="false">Genres</button>
+    <button role="tab" data-v="movers" aria-selected="false">Movers</button>
+  </div>
+  <div class="toolbar" id="toolbar"></div>
+  <main id="view" tabindex="-1"></main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot viewer" aria-hidden="true"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title" aria-hidden="true"></aside>
 
 <script>
 "use strict";
-const state = { source: "local", tab: "ideas", meta: null, date: "", country: "", genre: "", q: "", sort: "score", maxRatings: "", hideComplex: false };
+const PAGE = 24;
+const state = { source:"local", tab:"ideas", meta:null, date:"", country:"", genre:"", q:"", sort:"score",
+  maxRatings:"", hideComplex:false, view:"cards", shown:PAGE, items:[], abroad:[] };
 
-// Safe DOM builder: text is always set via textContent, never as HTML.
+// Safe DOM builder: text always goes through textContent, never as HTML.
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === false || v == null) continue;
     if (k === "class") el.className = v; else if (k === "text") el.textContent = v;
-    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 }
-const fmt = n => (n == null ? "-" : Number(n).toLocaleString());
 const $ = id => document.getElementById(id);
+const fmt = n => (n == null ? "-" : Number(n).toLocaleString());
+const debounce = fn => { let t; return e => { clearTimeout(t); t = setTimeout(() => fn(e), 250); }; };
 
-// App Store links always open in a new tab. Only genuine App Store URLs become links.
-function appLink(name, url) {
+// Request Apple artwork at roughly the size we display it (keeps pages light).
+function sized(url, w, h2) {
+  return url ? url.replace(/\/\d+x\d+(bb|sr)?\.(jpg|png|webp)$/, "/" + w + "x" + (h2 || w) + "bb.jpg") : "";
+}
+function icon(url, cls, px) {
+  return h("img", { class: "icon " + (cls || ""), src: sized(url, px, px), width: px, height: px, alt: "", loading: "lazy", decoding: "async" });
+}
+function shot(url, name, n, large, all) {
+  const w = large ? 300 : 150, hh = large ? 650 : 325;
+  const open = () => openLightbox(all, n - 1, name);
+  return h("img", { class: "shot" + (large ? " lg" : ""), src: sized(url, w * 2, hh * 2), alt: name + " screenshot " + n, loading: "lazy", decoding: "async",
+    tabindex: "0", role: "button", title: "Click to view full size",
+    onclick: open, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } });
+}
+/* ---------------- full-size screenshot viewer ---------------- */
+let lbState = null, lbFocus = null;
+function openLightbox(list, idx, name) {
+  lbState = { list, idx, name }; lbFocus = document.activeElement;
+  const lb = $("lb");
+  lb.replaceChildren(
+    h("button", { class:"x", "aria-label":"Close", text:"×", onclick: closeLightbox }),
+    list.length > 1 ? h("button", { class:"prev", "aria-label":"Previous screenshot", text:"‹", onclick: e => { e.stopPropagation(); stepLightbox(-1); } }) : null,
+    h("img", { id:"lb-img", alt:"" }),
+    list.length > 1 ? h("button", { class:"next", "aria-label":"Next screenshot", text:"›", onclick: e => { e.stopPropagation(); stepLightbox(1); } }) : null,
+    h("div", { class:"count", id:"lb-count", "aria-live":"polite" }));
+  lb.onclick = e => { if (e.target === lb) closeLightbox(); };
+  lb.classList.add("on"); lb.setAttribute("aria-hidden", "false");
+  showLightbox(); lb.querySelector(".x").focus();
+}
+function showLightbox() {
+  const { list, idx, name } = lbState, img = $("lb-img");
+  img.src = sized(list[idx], 1242, 2688); // large Apple CDN rendition
+  img.alt = name + " screenshot " + (idx + 1);
+  $("lb-count").textContent = name + "  ·  " + (idx + 1) + " / " + list.length;
+  // warm the neighbours so stepping feels instant
+  [idx - 1, idx + 1].forEach(j => { if (list[j]) new Image().src = sized(list[j], 1242, 2688); });
+}
+function stepLightbox(d) { const n = lbState.list.length; lbState.idx = (lbState.idx + d + n) % n; showLightbox(); }
+function closeLightbox() {
+  const lb = $("lb"); lb.classList.remove("on"); lb.setAttribute("aria-hidden", "true"); lb.replaceChildren(); lbState = null;
+  if (lbFocus && lbFocus.focus) lbFocus.focus();
+}
+// capture on window so the viewer wins over the drawer's key handling
+window.addEventListener("keydown", e => {
+  if (!lbState) return;
+  if (e.key === "Escape") closeLightbox();
+  else if (e.key === "ArrowLeft") stepLightbox(-1);
+  else if (e.key === "ArrowRight") stepLightbox(1);
+  else if (e.key === "Tab") { const f = [...$("lb").querySelectorAll("button")]; if (!f.length) return; const i = f.indexOf(document.activeElement);
+    e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+function appLink(name, url, cls) {
   const ok = typeof url === "string" && url.startsWith("https://apps.apple.com/");
-  return ok ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "name", text: name })
-            : h("span", { class: "name", text: name });
+  return ok ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: cls || "name", text: name })
+            : h("span", { class: cls || "name", text: name });
+}
+function extIcon() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "14"); s.setAttribute("height", "14"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", "M6 3H3v10h10v-3M9 3h4v4M13 3L7 9"); p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor");
+  p.setAttribute("stroke-width", "1.6"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round");
+  s.append(p); return s;
+}
+function storeButton(url) {
+  const ok = typeof url === "string" && url.startsWith("https://apps.apple.com/");
+  return ok ? h("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open in App Store", extIcon()) : null;
 }
 
 async function api(path, params) {
@@ -103,9 +304,9 @@ function banner(msg, err) {
   if (msg) b.append(h("div", { class: "banner" + (err ? " err" : ""), text: msg }));
 }
 
+/* ---------------- meta / header ---------------- */
 async function loadMeta(keepDate) {
-  state.meta = await api("/api/meta");
-  const m = state.meta;
+  const m = state.meta = await api("/api/meta");
   if (!state.country) state.country = m.primary;
   $("refresh").hidden = state.source !== "github";
   const sel = $("date"); sel.replaceChildren();
@@ -114,130 +315,230 @@ async function loadMeta(keepDate) {
   sel.value = state.date;
   const gh = m.github_cache;
   $("status").textContent = state.source === "github"
-    ? (gh ? "published " + gh.published_at.replace("T", " ").replace("Z", " UTC") : "not downloaded yet")
-    : (m.local_available ? m.dates.length + " snapshot(s)" : "no local data");
-  if (m.error) { banner(m.error, true); } else { banner(m.dates.length < 2 ?
-    "Only one snapshot so far: rising and mover signals fill in after a few days of history." : ""); }
+    ? (gh ? "Published " + gh.published_at.replace("T", " ").replace("Z", " UTC") : "Not downloaded yet")
+    : (m.local_available ? m.dates.length + " snapshot" + (m.dates.length === 1 ? "" : "s") : "No local data");
+  if (m.error) banner(m.error, true);
+  else banner(m.dates.length < 2 ? "Only one snapshot so far. Rising and mover signals appear after a few days of history." : "");
 }
 
-function select(id, options, value, onchange) {
-  const s = h("select", { id, onchange: e => onchange(e.target.value) },
-    options.map(o => h("option", { value: o.v, text: o.t })));
+/* ---------------- toolbar ---------------- */
+function sel(id, label, options, value, onchange) {
+  const s = h("select", { id, "aria-label": label, onchange: e => onchange(e.target.value) }, options.map(o => h("option", { value: o.v, text: o.t })));
   s.value = value; return s;
 }
-function controls() {
-  const c = $("controls"); c.replaceChildren();
-  const m = state.meta; if (!m) return;
-  const countries = [{ v: "all", t: "All countries" }, ...m.countries.map(x => ({ v: x, t: x.toUpperCase() }))];
-  if (state.tab === "ideas") {
-    c.append(
-      select("f-country", countries, state.country, v => { state.country = v; render(); }),
-      select("f-genre", [{ v: "", t: "All genres" }, ...m.genres.map(g => ({ v: g, t: g }))], state.genre, v => { state.genre = v; render(); }),
-      h("input", { type: "search", placeholder: "Search name or seller", value: state.q,
-        oninput: debounce(e => { state.q = e.target.value; render(); }) }),
-      h("input", { type: "number", min: "0", style: "width:150px", placeholder: "Max ratings (" + fmt(m.limits[state.country] || "") + ")",
-        value: state.maxRatings, onchange: e => { state.maxRatings = e.target.value; render(); } }),
-      select("f-sort", [{ v: "score", t: "Sort: score" }, { v: "gross", t: "Sort: grossing rank" },
-        { v: "ratings", t: "Sort: fewest ratings" }, { v: "climb", t: "Sort: biggest climb" }], state.sort, v => { state.sort = v; render(); }),
-      h("label", { class: "muted" }, h("input", { type: "checkbox", checked: state.hideComplex ? "checked" : false,
-        onchange: e => { state.hideComplex = e.target.checked; render(); } }), " Hide complex apps"));
-  }
+function chipGroup(options, value, onpick, label) {
+  return h("div", { class: "chips", role: "group", "aria-label": label },
+    options.map(o => h("button", { class: "chip", "aria-pressed": String(o.v === value), onclick: () => onpick(o.v), text: o.t })));
 }
-function debounce(fn) { let t; return e => { clearTimeout(t); t = setTimeout(() => fn(e), 250); }; }
-
-function ideaCell(i) {
-  const cell = h("td", {}, appLink(i.name, i.url), h("div", { class: "why", text: i.reasons.join("; ") }));
-  if (i.flags.length) cell.append(h("div", { class: "flag", text: i.flags.join("; ") }));
-  cell.append(h("div", { class: "why", text: (i.seller || "unknown seller") + " · " + Math.round(i.size_mb) + " MB" }));
-  return cell;
-}
-function ideasTable(items, startAt) {
-  if (!items.length) return h("div", { class: "empty", text: "No apps match these filters." });
-  const head = ["#", "App", "Genre", "Ctry", "Gross", "Free", "Ratings", "Stars", "Climb", "Score"];
-  return h("table", {}, h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 4 ? "num" : "", text: t })))),
-    h("tbody", {}, items.map((i, n) => h("tr", {},
-      h("td", { class: "muted", text: (startAt || 1) + n }), ideaCell(i),
-      h("td", { text: i.genre }), h("td", { text: i.country.toUpperCase() }),
-      h("td", { class: "num", text: "#" + i.gross_rank }), h("td", { class: "num", text: i.free_rank ? "#" + i.free_rank : "-" }),
-      h("td", { class: "num", text: fmt(i.rating_count) }), h("td", { class: "num", text: i.rating ? i.rating.toFixed(1) : "-" }),
-      h("td", { class: "num", text: i.rank_change == null ? "-" : (i.rank_change > 0 ? "+" : "") + i.rank_change }),
-      h("td", { class: "num score", text: i.score.toFixed(2) })))));
+function toolbar() {
+  const t = $("toolbar"); t.replaceChildren();
+  const m = state.meta; if (!m || state.tab !== "ideas") return;
+  t.append(
+    chipGroup([{ v:"all", t:"All" }, ...m.countries.map(c => ({ v:c, t:c.toUpperCase() }))], state.country,
+      v => { state.country = v; reload(); }, "Country"),
+    sel("f-genre", "Genre", [{ v:"", t:"All genres" }, ...m.genres.map(g => ({ v:g, t:g }))], state.genre, v => { state.genre = v; reload(); }),
+    h("input", { type:"search", "aria-label":"Search apps", placeholder:"Search apps or sellers", value:state.q,
+      oninput: debounce(e => { state.q = e.target.value; reload(); }) }),
+    h("input", { type:"number", min:"0", style:"width:210px", "aria-label":"Maximum ratings",
+      placeholder:"Max ratings (" + fmt(m.limits[state.country] || m.limits[m.primary]) + ")", value:state.maxRatings,
+      onchange: e => { state.maxRatings = e.target.value; reload(); } }),
+    sel("f-sort", "Sort", [{ v:"score", t:"Best score" }, { v:"gross", t:"Top grossing" }, { v:"ratings", t:"Fewest ratings" }, { v:"climb", t:"Biggest climb" }],
+      state.sort, v => { state.sort = v; reload(); }),
+    h("label", { class:"check" }, h("input", { type:"checkbox", checked: state.hideComplex, onchange: e => { state.hideComplex = e.target.checked; reload(); } }), "Hide complex apps"),
+    h("span", { class:"grow" }),
+    h("div", { class:"seg", role:"group", "aria-label":"Layout" },
+      ["cards", "table"].map(v => h("button", { "aria-pressed": String(state.view === v), onclick: () => { state.view = v; draw(); toolbar(); }, text: v === "cards" ? "List" : "Table" }))));
 }
 
-async function render() {
-  const v = $("view"); controls();
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === state.tab));
-  if (!state.date) { v.replaceChildren(h("div", { class: "empty", text: state.meta && state.meta.error ? "" : "No data." })); return; }
-  v.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
-  const base = { date: state.date, country: state.country };
+/* ---------------- cards ---------------- */
+function meter(score) {
+  const v = Math.round(score * 100);
+  return h("div", { class:"meter", style:"--v:" + v, role:"img", "aria-label":"Score " + score.toFixed(2) + " out of 1" }, h("span", { text: score.toFixed(2) }));
+}
+function tags(i, extra) {
+  return h("div", { class:"tags" },
+    h("span", { class:"tag blue", text: i.genre }), h("span", { class:"tag", text: i.country.toUpperCase() }),
+    h("span", { class:"tag", text: "Grossing #" + i.gross_rank }),
+    h("span", { class:"tag", text: fmt(i.rating_count) + " ratings" }),
+    i.rating ? h("span", { class:"tag", text: "★ " + i.rating.toFixed(1) }) : null,
+    i.rank_change != null && i.rank_change >= 15 ? h("span", { class:"tag good", text: "▲ " + i.rank_change }) : null,
+    extra);
+}
+function whyList(i) {
+  return h("ul", { class:"why" }, i.reasons.map(r => h("li", { text: r })), i.flags.map(f => h("li", { class:"flag", text: f })));
+}
+function shotsStrip(i, large) {
+  if (!i.screenshots.length) return h("div", { class:"shots-empty", text:"No screenshots stored yet (they arrive with the next data run)." });
+  return h("div", { class:"shots", tabindex:"0", role:"group", "aria-label": i.name + " screenshots" }, i.screenshots.map((u, n) => shot(u, i.name, n + 1, large, i.screenshots)));
+}
+function appCard(i, extraTags) {
+  return h("article", { class:"card" },
+    h("div", { class:"head" }, icon(i.icon_url, "", 64),
+      h("div", { class:"titles" }, appLink(i.name, i.url), h("div", { class:"seller", text: i.seller || "Unknown seller" })),
+      meter(i.score)),
+    tags(i, extraTags), whyList(i), shotsStrip(i, false),
+    h("div", { class:"actions" },
+      h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details"), storeButton(i.url)));
+}
+function skeletons(n) {
+  return h("div", { class:"grid", "aria-hidden":"true" }, Array.from({ length:n }, () => h("div", { class:"card sk" },
+    h("div", { class:"head" }, h("div", { class:"skel", style:"width:64px;height:64px;border-radius:15px" }),
+      h("div", { class:"titles" }, h("div", { class:"skel", style:"height:16px;width:70%;margin-bottom:8px" }), h("div", { class:"skel", style:"height:12px;width:45%" }))),
+    h("div", { class:"skel", style:"height:22px;width:80%" }), h("div", { class:"skel", style:"height:210px" }))));
+}
+function emptyState(msg) {
+  return h("div", { class:"empty" }, h("div", { text: msg }),
+    h("button", { class:"btn", onclick: () => { state.genre = ""; state.q = ""; state.maxRatings = ""; state.hideComplex = false; toolbar(); reload(); } }, "Clear filters"));
+}
+
+/* ---------------- tables ---------------- */
+function appCell(i) {
+  return h("div", { class:"cellapp" }, icon(i.icon_url, "", 40), h("div", { class:"titles" }, appLink(i.name, i.url), h("div", { class:"seller", text: i.seller || "" })));
+}
+function ideasTable(items) {
+  const head = ["App", "Genre", "Ctry", "Gross", "Ratings", "Stars", "Climb", "Score", ""];
+  return h("div", { class:"tablewrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 3 && k <= 7 ? "num" : "", text: t })))),
+    h("tbody", {}, items.map(i => h("tr", {}, h("td", {}, appCell(i)), h("td", { text: i.genre }), h("td", { text: i.country.toUpperCase() }),
+      h("td", { class:"num", text:"#" + i.gross_rank }), h("td", { class:"num", text: fmt(i.rating_count) }),
+      h("td", { class:"num", text: i.rating ? i.rating.toFixed(1) : "-" }),
+      h("td", { class:"num", text: i.rank_change == null ? "-" : (i.rank_change > 0 ? "+" : "") + i.rank_change }),
+      h("td", { class:"num", text: i.score.toFixed(2) }),
+      h("td", {}, h("button", { class:"btn", onclick: e => openDrawer(i, e.currentTarget) }, "Details")))))));
+}
+
+/* ---------------- views ---------------- */
+async function reload() { state.shown = PAGE; await draw(true); }
+async function draw(fetchData) {
+  const v = $("view");
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.v === state.tab)));
+  if (!state.date) { v.replaceChildren(state.meta && state.meta.error ? "" : emptyMsg("No data yet.")); toolbar(); return; }
   try {
     if (state.tab === "ideas") {
-      const d = await api("/api/ideas", { ...base, genre: state.genre, q: state.q, sort: state.sort,
-        max_ratings: state.maxRatings, hide_complex: state.hideComplex ? "1" : "", limit: 100 });
-      v.replaceChildren(h("h2", { text: d.total + " matching apps (showing " + d.items.length + ")" }), ideasTable(d.items));
+      if (fetchData || !state.items.length) {
+        v.replaceChildren(skeletons(6));
+        const d = await api("/api/ideas", { date:state.date, country:state.country, genre:state.genre, q:state.q, sort:state.sort,
+          max_ratings:state.maxRatings, hide_complex: state.hideComplex ? "1" : "", limit:200 });
+        state.items = d.items; state.total = d.total;
+      }
+      renderIdeas(v);
     } else if (state.tab === "abroad") {
-      const d = await api("/api/abroad", { date: state.date });
-      v.replaceChildren(h("h2", { text: "Rising in other markets" }),
-        h("p", { class: "muted", text: "Apps already in the " + d.primary.toUpperCase() + " grossing chart come last. 'Not in chart' means not in the top 100 of the tracked genres, so check the app's page." }),
-        abroadTable(d.items));
+      v.replaceChildren(skeletons(6));
+      const d = await api("/api/abroad", { date:state.date, limit:60 });
+      v.replaceChildren(
+        h("p", { class:"summary", text:"Apps charting in other markets. Ones not in the " + d.primary.toUpperCase() + " grossing chart come first. “Not in chart” only means not in the top 100 of the tracked genres, so check the app page." }),
+        d.items.length ? h("div", { class:"grid" }, d.items.map(r => appCard(r.idea, [
+          h("span", { class:"tag " + (r.in_primary ? "" : "good"), text: r.in_primary ? "In " + d.primary.toUpperCase() + " #" + r.primary_rank : "Not in " + d.primary.toUpperCase() + " chart" }),
+          r.rising ? h("span", { class:"tag good", text:"Rising" }) : null,
+          r.multi ? h("span", { class:"tag blue", text: r.countries.length + " markets" }) : null,
+          h("span", { class:"tag", text: r.countries.map(c => c[0].toUpperCase() + " #" + c[1]).join(" · ") })]))) : emptyMsg("Nothing matched."));
     } else if (state.tab === "genres") {
-      const d = await api("/api/genres", { date: state.date });
-      v.replaceChildren(genreTable(d.items));
+      const d = await api("/api/genres", { date:state.date }); v.replaceChildren(genreTable(d.items));
     } else if (state.tab === "movers") {
-      const d = await api("/api/movers", { date: state.date });
-      v.replaceChildren(moversView(d));
+      const d = await api("/api/movers", { date:state.date }); v.replaceChildren(moversView(d));
     }
-  } catch (e) { v.replaceChildren(h("div", { class: "empty", text: e.message })); }
+  } catch (e) { v.replaceChildren(emptyMsg(e.message)); }
+  toolbar();
 }
-
-function abroadTable(items) {
-  if (!items.length) return h("div", { class: "empty", text: "Nothing matched." });
-  return h("table", {}, h("thead", {}, h("tr", {}, ["#", "App", "Where it grosses", "Status", "Ratings", "Score"].map((t, k) => h("th", { class: k >= 4 ? "num" : "", text: t })))),
-    h("tbody", {}, items.map((r, n) => h("tr", {},
-      h("td", { class: "muted", text: n + 1 }), ideaCell(r.idea),
-      h("td", { text: r.countries.map(c => c[0].toUpperCase() + " #" + c[1]).join(", ") }),
-      h("td", {}, h("span", { class: "tag " + (r.in_primary ? "" : "good"), text: r.in_primary ? "in " + state.meta.primary.toUpperCase() + " #" + r.primary_rank : "not in chart" }),
-        r.rising ? h("span", { class: "tag good", text: "rising" }) : null,
-        r.multi ? h("span", { class: "tag", text: r.countries.length + " markets" }) : null),
-      h("td", { class: "num", text: fmt(r.idea.rating_count) }), h("td", { class: "num score", text: r.idea.score.toFixed(2) })))));
+function emptyMsg(msg) { return h("div", { class:"empty", text: msg }); }
+// Deep links: #tab=abroad  #view=table  #open=<app id> (combine with &)
+function hashParams() { return new URLSearchParams(location.hash.slice(1)); }
+function applyHashState() {
+  const p = hashParams();
+  if (["ideas", "abroad", "genres", "movers"].includes(p.get("tab"))) state.tab = p.get("tab");
+  if (["cards", "table"].includes(p.get("view"))) state.view = p.get("view");
+}
+function openFromHash() {
+  const id = (hashParams().get("open") || "").replace(/\D/g, ""); if (!id || state.tab !== "ideas") return;
+  const i = state.items.find(x => String(x.app_id) === id); if (i) openDrawer(i, null);
+}
+function renderIdeas(v) {
+  const items = state.items, shown = items.slice(0, state.shown);
+  const out = [h("p", { class:"summary", text: fmt(state.total) + " matching apps" + (items.length < state.total ? " (top " + items.length + " loaded)" : "") })];
+  if (!items.length) { v.replaceChildren(...out, emptyState("No apps match these filters.")); return; }
+  out.push(state.view === "cards" ? h("div", { class:"grid" }, shown.map(i => appCard(i))) : ideasTable(shown));
+  if (shown.length < items.length) out.push(h("div", { class:"more" }, h("button", { class:"btn", onclick: () => { state.shown += PAGE; renderIdeas(v); } }, "Show more (" + (items.length - shown.length) + " left)")));
+  v.replaceChildren(...out);
+  if (!state.hashHandled) { state.hashHandled = true; openFromHash(); }
 }
 function genreTable(items) {
-  if (!items.length) return h("div", { class: "empty", text: "No data." });
-  const head = ["Country", "Genre", "Free grossing apps", "Limit", "Within limit", "Under 2,000 ratings", "Median ratings"];
-  return h("table", {}, h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 2 ? "num" : "", text: t })))),
-    h("tbody", {}, items.map(r => h("tr", {}, h("td", { text: r.country.toUpperCase() }), h("td", { text: r.genre }),
-      h("td", { class: "num", text: r.free_grossing_apps }), h("td", { class: "num", text: fmt(r.limit) }),
-      h("td", { class: "num", text: r.within_limit + " (" + Math.round(r.share_within_limit * 100) + "%)" }),
-      h("td", { class: "num", text: r.under_2000 }), h("td", { class: "num", text: fmt(r.median_ratings) })))));
+  if (!items.length) return emptyMsg("No data.");
+  const head = ["Country", "Genre", "Free grossing apps", "Within rating limit", "Limit", "Under 2,000 ratings", "Median ratings"];
+  return h("div", { class:"tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((t, k) => h("th", { class: k >= 2 && k !== 3 ? "num" : "", text: t })))),
+    h("tbody", {}, items.map(r => h("tr", {}, h("td", { text: r.country.toUpperCase() }), h("td", { text: r.genre }), h("td", { class:"num", text: r.free_grossing_apps }),
+      h("td", {}, h("div", { style:"display:flex;align-items:center;gap:8px" }, h("div", { class:"bar", role:"img", "aria-label": Math.round(r.share_within_limit * 100) + " percent" }, h("i", { style:"width:" + Math.round(r.share_within_limit * 100) + "%" })), h("span", { text: Math.round(r.share_within_limit * 100) + "%" }))),
+      h("td", { class:"num", text: fmt(r.limit) }), h("td", { class:"num", text: r.under_2000 }), h("td", { class:"num", text: fmt(r.median_ratings) }))))));
 }
 function moversView(d) {
+  const row = (x, tail) => h("li", {}, icon(x.icon_url, "", 40), h("div", { class:"titles" }, appLink(x.name, x.url), h("div", { class:"seller", text: x.genre + " · " + x.country.toUpperCase() + " · " + fmt(x.ratings) + " ratings" })), h("span", { class:"tag " + (tail.good ? "good" : ""), text: tail.text }));
   const part = (title, m) => {
-    if (!m.past_date) return [h("h2", { text: title }), h("div", { class: "empty", text: "Needs at least two snapshots a few days apart." })];
-    const list = (label, rows, fmtRow) => [h("h3", { class: "muted", text: label }),
-      rows.length ? h("ul", {}, rows.map(fmtRow)) : h("div", { class: "muted", text: "none" })];
+    if (!m.past_date) return [h("h2", { text: title }), emptyMsg("Needs at least two snapshots a few days apart.")];
     return [h("h2", { text: title + " since " + m.past_date }),
-      ...list("Climbers", m.climbers, x => h("li", {}, appLink(x.name, x.url), " (" + x.genre + ", " + x.country.toUpperCase() + "): up " + x.change + " to #" + x.rank + ", " + fmt(x.ratings) + " ratings")),
-      ...list("New in grossing chart", m.new, x => h("li", {}, appLink(x.name, x.url), " (" + x.genre + ", " + x.country.toUpperCase() + "): #" + x.rank + ", " + fmt(x.ratings) + " ratings"))];
+      h("h3", { text:"Climbers" }), m.climbers.length ? h("ul", { class:"list" }, m.climbers.map(x => row(x, { text:"▲ " + x.change + " → #" + x.rank, good:true }))) : emptyMsg("None."),
+      h("h3", { text:"New in the grossing chart" }), m.new.length ? h("ul", { class:"list" }, m.new.map(x => row(x, { text:"New #" + x.rank, good:true }))) : emptyMsg("None.")];
   };
   return h("div", {}, part("Movers in " + state.meta.primary.toUpperCase(), d.primary), part("Movers in other markets", d.others));
 }
 
-// --- wiring
+/* ---------------- drawer ---------------- */
+let lastFocus = null;
+function stat(label, value) { return h("div", { class:"stat" }, h("b", { text: value }), h("span", { text: label })); }
+function openDrawer(i, trigger) {
+  lastFocus = trigger || document.activeElement;
+  const d = $("drawer");
+  d.replaceChildren(
+    h("header", {}, icon(i.icon_url, "lg", 88),
+      h("div", { class:"titles" }, h("h2", { id:"dr-title", style:"margin:0;font-size:19px", text: i.name }), h("div", { class:"seller", text: i.seller || "Unknown seller" }), h("div", { style:"margin-top:8px" }, tags(i))),
+      h("button", { class:"close", "aria-label":"Close details", onclick: closeDrawer, text:"×" })),
+    h("div", { class:"body" },
+      h("div", { class:"actions" }, storeButton(i.url)),
+      h("div", { class:"stats" }, stat("Score", i.score.toFixed(2)), stat("Grossing rank", "#" + i.gross_rank), stat("Free rank", i.free_rank ? "#" + i.free_rank : "not in top 100"),
+        stat("Ratings", fmt(i.rating_count)), stat("Stars", i.rating ? i.rating.toFixed(1) : "-"),
+        stat("Last update", i.updated_days == null ? "-" : i.updated_days + " days ago"), stat("Released", i.released_days == null ? "-" : i.released_days + " days ago"),
+        stat("Size", Math.round(i.size_mb) + " MB"), i.est_revenue ? stat("Est. revenue / mo", "$" + fmt(Math.round(i.est_revenue))) : null),
+      h("section", {}, h("h3", { text:"Why it ranks" }), whyList(i)),
+      h("section", {}, h("h3", { text:"Screenshots" }), shotsStrip(i, true)),
+      i.description ? h("section", {}, h("h3", { text:"Description (start)" }), h("p", { class:"desc", text: i.description + (i.description.length >= 600 ? "…" : "") })) : null));
+  history.replaceState(null, "", "#open=" + i.app_id);
+  d.classList.add("on"); d.setAttribute("aria-hidden", "false"); $("scrim").classList.add("on");
+  document.body.style.overflow = "hidden";
+  d.querySelector(".close").focus();
+}
+function closeDrawer() {
+  history.replaceState(null, "", location.pathname + location.search);
+  $("drawer").classList.remove("on"); $("drawer").setAttribute("aria-hidden", "true"); $("scrim").classList.remove("on");
+  document.body.style.overflow = ""; if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+document.addEventListener("keydown", e => {
+  const d = $("drawer"); if (!d.classList.contains("on")) return;
+  if (e.key === "Escape") { closeDrawer(); return; }
+  if (e.key === "Tab") { // keep focus inside the dialog
+    const f = [...d.querySelectorAll("a[href],button,[tabindex='0']")].filter(x => !x.disabled);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+$("scrim").addEventListener("click", closeDrawer);
+
+/* ---------------- wiring ---------------- */
 $("source").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b || b.dataset.v === state.source) return;
   state.source = b.dataset.v;
-  document.querySelectorAll("#source button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("#source button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   await boot(false);
 });
-$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.tab = b.dataset.v; render(); } });
-$("date").addEventListener("change", e => { state.date = e.target.value; render(); });
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.tab = b.dataset.v; state.shown = PAGE; draw(true); } });
+$("date").addEventListener("change", e => { state.date = e.target.value; reload(); });
 $("refresh").addEventListener("click", async () => {
   const btn = $("refresh"); btn.disabled = true; btn.textContent = "Downloading…";
   try { await api("/api/refresh"); await boot(true); }
   catch (e) { banner(e.message, true); }
   finally { btn.disabled = false; btn.textContent = "Refresh from GitHub"; }
 });
-async function boot(keepDate) { try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await render(); }
+async function boot(keepDate) { state.items = []; try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await draw(true); }
+applyHashState();
 boot(false);
 </script>
 </body>

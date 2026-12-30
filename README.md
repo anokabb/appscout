@@ -7,7 +7,8 @@ Python 3.9+, standard library only. No API keys needed.
     python3 -m appscout run                 # fetch today's charts + write reports/YYYY-MM-DD.md
     python3 -m appscout fetch               # fetch only
     python3 -m appscout report [--date D]   # rebuild a report from stored data
-    python3 -m appscout dashboard           # local dashboard at http://127.0.0.1:8765 (local data or GitHub data branch)
+    python3 -m appscout dashboard           # local dashboard at http://appsearch.local (local data or GitHub data branch)
+    python3 -m appscout enrich              # refresh icons, screenshots and ratings for stored apps (no chart fetch)
     python3 -m appscout schedule --hour 8   # writes a launchd plist and prints the enable command
     python3 -m unittest discover -s tests
 
@@ -26,6 +27,9 @@ Rank is a proxy for revenue. The free feeds don't expose the in-app purchase lis
 page. Momentum and new-entrant signals need at least two snapshots a few days apart.
 
 ## Dashboard
-`python3 -m appscout dashboard [--port N] [--no-open]` serves a page on 127.0.0.1 only. Switch between **Local data**
+`python3 -m appscout dashboard [--port N] [--no-open]` serves a page on loopback only (reachable as appsearch.local after a one-time `sudo sh scripts/setup_hostname.sh`, which adds a hosts entry and redirects port 80 to the dashboard port; undo with `--remove`). Switch between **Local data**
 (your own runs) and **GitHub data** (the `data` branch, downloaded with the `gh` CLI via *Refresh from GitHub*; set
 `github_repo` in config.json). App links open in a new tab. Tabs: top ideas (filters, search, sort), rising abroad, genres, movers.
+
+The dashboard shows app icons and screenshots (served from Apple's image CDN only), a details drawer, card and table layouts,
+and supports deep links: `#tab=abroad|genres|movers`, `#view=table`, `#open=<app id>`.

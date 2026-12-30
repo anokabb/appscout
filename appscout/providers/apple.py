@@ -11,6 +11,7 @@ from .base import FREE, GROSSING, PAID, AppInfo, ChartEntry, Provider
 
 FEEDS = {GROSSING: "topgrossingapplications", FREE: "topfreeapplications", PAID: "toppaidapplications"}
 USER_AGENT = "appscout/0.1"
+MAX_SCREENSHOTS = 6
 
 
 class AppleProvider(Provider):
@@ -67,5 +68,7 @@ class AppleProvider(Provider):
                     size_mb=round(int(r.get("fileSizeBytes") or 0) / 1e6, 1),
                     description=r.get("description", ""),
                     url=r.get("trackViewUrl", ""),
+                    icon_url=r.get("artworkUrl512") or r.get("artworkUrl100") or "",
+                    screenshots=list((r.get("screenshotUrls") or r.get("ipadScreenshotUrls") or [])[:MAX_SCREENSHOTS]),
                 ))
         return out

@@ -67,11 +67,25 @@ def resolve_date(db: Database, requested: str) -> str:
     return dates[-1]
 
 
+def safe_image_url(url: str) -> str:
+    """Only Apple's image CDN is allowed, so a bad row can't make the page load arbitrary hosts."""
+    try:
+        u = urlparse(url or "")
+    except ValueError:
+        return ""
+    host = u.hostname or ""
+    if u.scheme == "https" and (host == "mzstatic.com" or host.endswith(".mzstatic.com")):
+        return url
+    return ""
+
+
 def _idea(i) -> dict:
     d = dataclasses.asdict(i)
-    # only ever hand out genuine App Store links
+    # only ever hand out genuine App Store links and Apple CDN images
     if not d["url"].startswith("https://apps.apple.com/"):
         d["url"] = ""
+    d["icon_url"] = safe_image_url(d["icon_url"])
+    d["screenshots"] = [u for u in (safe_image_url(x) for x in d["screenshots"]) if u]
     return d
 
 
@@ -133,6 +147,12 @@ def handle_api(cfg: Config, path: str, q: Dict[str, str]) -> dict:
         if path == "/api/movers":
             primary = movers(db, cfg2, date, [cfg.primary_country])
             others = movers(db, cfg2, date, [c for c in cfg.countries if c != cfg.primary_country])
+            for m in (primary, others):
+                for key in ("climbers", "new"):
+                    for row in m[key]:
+                        row["icon_url"] = safe_image_url(row.get("icon_url", ""))
+                        if not row.get("url", "").startswith("https://apps.apple.com/"):
+                            row["url"] = ""
             return {"date": date, "primary": primary, "others": others}
     finally:
         db.close()
@@ -151,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -171,13 +191,32 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, json.dumps({"error": "internal error: %s" % type(e).__name__}).encode("utf-8"), "application/json")
 
 
+def _pretty_url_works(port):
+    """True when appsearch.local resolves to this Mac and port 80 is redirected to our port."""
+    import socket
+    try:
+        if socket.gethostbyname("appsearch.local") != "127.0.0.1":
+            return False
+        with socket.create_connection(("127.0.0.1", 80), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
 def serve(port: Optional[int] = None, open_browser: bool = True) -> None:
     cfg = load_config()
     port = port or cfg.dashboard_port
     Handler.cfg = cfg
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # loopback only
-    url = "http://127.0.0.1:%d/" % port
+    direct = "http://127.0.0.1:%d/" % port
+    url = direct
+    if _pretty_url_works(port):  # set up once with scripts/setup_hostname.sh
+        url = "http://appsearch.local/"
     print("Dashboard running at %s (Ctrl+C to stop)" % url)
+    if url != direct:
+        print("Direct address: %s" % direct)
+    else:
+        print("Tip: run `sudo sh scripts/setup_hostname.sh` once to use http://appsearch.local")
     if open_browser:
         webbrowser.open(url)
     try:

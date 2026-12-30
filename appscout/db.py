@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Dict, Iterable, List
@@ -32,6 +33,15 @@ class Database:
         self.conn = sqlite3.connect(str(path))
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Add columns introduced after the first release (older databases keep working)."""
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(apps)")}
+        for name in ("icon_url", "screenshots"):
+            if name not in cols:
+                self.conn.execute("ALTER TABLE apps ADD COLUMN %s TEXT DEFAULT ''" % name)
+        self.conn.commit()
 
     def close(self) -> None:
         self.conn.close()
@@ -44,9 +54,12 @@ class Database:
 
     def save_apps(self, country: str, apps: Iterable[AppInfo], fetched_at: str) -> None:
         self.conn.executemany(
-            "INSERT OR REPLACE INTO apps VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO apps (app_id, country, name, seller, genre, price, rating, rating_count, "
+            "release_date, updated_date, size_mb, description, url, fetched_at, icon_url, screenshots) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [(a.app_id, country, a.name, a.seller, a.genre, a.price, a.rating, a.rating_count,
-              a.release_date, a.updated_date, a.size_mb, (a.description or "")[:600], a.url, fetched_at) for a in apps])
+              a.release_date, a.updated_date, a.size_mb, (a.description or "")[:600], a.url, fetched_at,
+              a.icon_url, json.dumps(a.screenshots)) for a in apps])
         self.conn.commit()
 
     def save_estimates(self, snap_date: str, country: str, est: Dict[int, Estimate]) -> None:
@@ -88,6 +101,9 @@ class Database:
     def estimates_for(self, snap_date: str, country: str) -> Dict[int, sqlite3.Row]:
         rows = self.conn.execute("SELECT * FROM estimates WHERE snap_date=? AND country=?", (snap_date, country))
         return {r["app_id"]: r for r in rows}
+
+    def known_apps(self) -> List[sqlite3.Row]:
+        return self.conn.execute("SELECT DISTINCT country, app_id FROM apps ORDER BY country").fetchall()
 
     def snapshot_dates(self) -> List[str]:
         return [r["snap_date"] for r in self.conn.execute("SELECT DISTINCT snap_date FROM snapshots ORDER BY 1")]

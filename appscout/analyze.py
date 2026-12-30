@@ -11,6 +11,7 @@ model we only keep price == 0 apps.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import statistics
@@ -55,6 +56,9 @@ class Idea:
     flags: List[str] = field(default_factory=list)
     est_revenue: Optional[float] = None
     est_downloads: Optional[int] = None
+    icon_url: str = ""
+    screenshots: List[str] = field(default_factory=list)
+    description: str = ""
 
 
 def _days_since(iso: str, now: datetime) -> Optional[int]:
@@ -142,6 +146,10 @@ def build_ideas(db: Database, cfg: Config, snap_date: str, now: Optional[datetim
                 if rank_change is not None and rank_change >= 15:
                     reasons.append("climbed %d places" % rank_change if app_id in past else "new in chart")
                 e = est.get(app_id)
+                try:
+                    shots = json.loads(a["screenshots"] or "[]")
+                except ValueError:
+                    shots = []
                 ideas.append(Idea(
                     app_id=app_id, name=a["name"], genre_id=genre_id, genre=genre_name, country=country,
                     gross_rank=g_rank, free_rank=free.get(app_id), rank_change=rank_change if past else None,
@@ -149,7 +157,8 @@ def build_ideas(db: Database, cfg: Config, snap_date: str, now: Optional[datetim
                     updated_days=updated_days, released_days=_days_since(a["release_date"], now),
                     size_mb=a["size_mb"] or 0.0, seller=a["seller"] or "", url=a["url"] or "",
                     score=round(s, 4), reasons=reasons, flags=flags,
-                    est_revenue=e["revenue"] if e else None, est_downloads=e["downloads"] if e else None))
+                    est_revenue=e["revenue"] if e else None, est_downloads=e["downloads"] if e else None,
+                    icon_url=a["icon_url"] or "", screenshots=shots, description=a["description"] or ""))
     # an app can appear in several genre charts; keep its best entry
     best: Dict[tuple, Idea] = {}
     for i in ideas:
@@ -196,7 +205,7 @@ def movers(db: Database, cfg: Config, snap_date: str, countries: List[str], limi
                 if a is None or (a["rating_count"] or 0) > cfg.ratings_limit(country):
                     continue
                 row = {"name": a["name"], "genre": genre_name, "country": country, "rank": r, "url": a["url"],
-                       "ratings": a["rating_count"] or 0}
+                       "ratings": a["rating_count"] or 0, "icon_url": a["icon_url"] or ""}
                 if app_id in old_r:
                     if old_r[app_id] - r >= 10:
                         row["change"] = old_r[app_id] - r

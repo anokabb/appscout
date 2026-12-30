@@ -33,6 +33,18 @@ def cmd_fetch(cfg, db) -> str:
     return today
 
 
+def cmd_enrich(cfg, db) -> None:
+    """Re-read details (icons, screenshots, ratings) for every app already stored. No chart fetching."""
+    provider = get_provider(cfg.provider, cfg.request_delay_seconds)
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    by_country = {}
+    for r in db.known_apps():
+        by_country.setdefault(r["country"], []).append(r["app_id"])
+    for country, ids in by_country.items():
+        print("  %s: refreshing %d apps" % (country, len(ids)))
+        db.save_apps(country, provider.fetch_apps(sorted(ids), country), now_iso)
+
+
 def cmd_report(cfg, db, snap_date: str = "") -> Path:
     from .report import render_report
     snap_date = snap_date or db.latest_date()
@@ -73,6 +85,7 @@ def main(argv=None) -> int:
     sub.add_parser("fetch", help="download today's charts and app details")
     r = sub.add_parser("report", help="build a report from stored data")
     r.add_argument("--date", default="", help="snapshot date YYYY-MM-DD (default: latest)")
+    sub.add_parser("enrich", help="refresh icons, screenshots and ratings for stored apps (no chart fetch)")
     sub.add_parser("run", help="fetch, then report (use this for the daily job)")
     d = sub.add_parser("dashboard", help="start the local dashboard (local data or the GitHub data branch)")
     d.add_argument("--port", type=int, default=0)
@@ -94,6 +107,9 @@ def main(argv=None) -> int:
         if args.cmd in ("fetch", "run"):
             print("Fetching charts...")
             cmd_fetch(cfg, db)
+        if args.cmd == "enrich":
+            print("Refreshing app details...")
+            cmd_enrich(cfg, db)
         if args.cmd in ("report", "run"):
             path = cmd_report(cfg, db, getattr(args, "date", ""))
             print("Report written to %s" % path)
