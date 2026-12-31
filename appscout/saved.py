@@ -1,8 +1,11 @@
 """Apps the user saved from the dashboard, kept in data/saved.json (separate from the scouting database)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
+import re
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -78,3 +81,86 @@ class SavedStore:
 
     def remove(self, app_id: int) -> None:
         self._write([i for i in self.load() if i.get("app_id") != app_id])
+
+
+_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+class GitHubSavedStore:
+    """Same interface as SavedStore, but the list lives in saved.json of a private GitHub repo (via the `gh` CLI).
+
+    A local copy is kept in `cache_path` so the dashboard still shows your list when GitHub is unreachable.
+    """
+
+    def __init__(self, repo: str, cache_path: Path):
+        if not _REPO_RE.match(repo or ""):
+            raise ValueError("saved_repo must look like owner/name")
+        self.repo, self.cache = repo, SavedStore(cache_path)
+
+    def _gh(self, args):
+        try:
+            res = subprocess.run(["gh", "api"] + args, capture_output=True, timeout=60)
+        except (FileNotFoundError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError("GitHub unavailable: %s" % type(e).__name__)
+        return res.returncode, res.stdout.decode("utf-8", "replace"), res.stderr.decode("utf-8", "replace")
+
+    def _fetch(self):
+        """Return (items, sha). Missing file -> ([], None)."""
+        code, out, err = self._gh(["repos/%s/contents/saved.json" % self.repo])
+        if code != 0:
+            if "404" in err or "Not Found" in err:
+                return [], None
+            raise RuntimeError("GitHub read failed: %s" % err.strip()[:200])
+        meta = json.loads(out)
+        data = json.loads(base64.b64decode(meta["content"]).decode("utf-8") or "[]")
+        return (data if isinstance(data, list) else []), meta["sha"]
+
+    def _push(self, items, sha) -> bool:
+        args = ["-X", "PUT", "repos/%s/contents/saved.json" % self.repo, "-f", "message=update saved apps",
+                "-f", "content=" + base64.b64encode(json.dumps(items, indent=1).encode("utf-8")).decode("ascii")]
+        if sha:
+            args += ["-f", "sha=" + sha]
+        code, _, err = self._gh(args)
+        if code != 0:
+            if "409" in err or "does not match" in err:
+                return False  # someone else (another device) wrote first
+            raise RuntimeError("GitHub write failed: %s" % err.strip()[:200])
+        return True
+
+    def load(self):
+        try:
+            items, _ = self._fetch()
+        except RuntimeError:
+            return self.cache.load()  # offline: show the last copy
+        if not items:  # first use: carry over anything saved locally before the move
+            items = self.cache.load()
+            if items:
+                self._push(items, None) if self._fetch()[1] is None else None
+        self.cache._write(items)
+        return items
+
+    def _modify(self, fn):
+        for _ in range(3):
+            items, sha = self._fetch()
+            new = fn(items)
+            if self._push(new, sha):
+                self.cache._write(new)
+                return
+        raise RuntimeError("Could not save: the list kept changing on GitHub, try again.")
+
+    def upsert(self, entry):
+        def fn(items):
+            rest = [i for i in items if i.get("app_id") != entry["app_id"]]
+            if len(rest) >= MAX_SAVED:
+                raise ValueError("saved list is full (%d apps)" % MAX_SAVED)
+            return [entry] + rest
+        self._modify(fn)
+
+    def remove(self, app_id):
+        self._modify(lambda items: [i for i in items if i.get("app_id") != app_id])
+
+
+def get_store(cfg) -> "SavedStore":
+    if getattr(cfg, "saved_repo", ""):
+        return GitHubSavedStore(cfg.saved_repo, cfg.saved_file)
+    return SavedStore(cfg.saved_file)

@@ -184,8 +184,8 @@
     appscout
   </div>
   <div class="seg" id="source" role="group" aria-label="Data source">
-    <button data-v="local" aria-pressed="true">Local data</button>
-    <button data-v="github" aria-pressed="false">GitHub data</button>
+    <button data-v="local" aria-pressed="false">Local data</button>
+    <button data-v="github" aria-pressed="true">GitHub data</button>
   </div>
   <button id="refresh" class="btn primary" hidden>Refresh from GitHub</button>
   <label class="field">Snapshot <select id="date" aria-label="Snapshot date"></select></label>
@@ -213,7 +213,8 @@
 <script>
 "use strict";
 const PAGE = 24;
-const state = { source:"local", tab:"ideas", meta:null, date:"", country:"", genre:"", q:"", sort:"score",
+const STATIC_SITE = document.documentElement.dataset.static === "1";
+const state = { source: STATIC_SITE ? "local" : "github", tab:"ideas", meta:null, date:"", country:"", genre:"", q:"", sort:"score",
   maxRatings:"", hideComplex:false, view:"cards", shown:PAGE, items:[], abroad:[] };
 
 // Safe DOM builder: text always goes through textContent, never as HTML.
@@ -302,7 +303,6 @@ function storeButton(url) {
   return ok ? h("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open in App Store", extIcon()) : null;
 }
 
-const STATIC_SITE = document.documentElement.dataset.static === "1";
 // Public Pages build: answer the same API calls from pre-built JSON, filtering in the browser.
 async function staticApi(path, p) {
   const r = await fetch("data/" + path.split("/").pop() + ".json");
@@ -403,28 +403,63 @@ function shotsStrip(i, large) {
 const STATUSES = ["idea", "researching", "building", "shipped", "dropped"];
 const LS_KEY = "appscout.saved.v1";
 const saved = { items: new Map(), loaded: false };
+const TOKEN_KEY = "appscout.ghtoken.v1";
+const ghToken = () => localStorage.getItem(TOKEN_KEY) || "";
+// Hosted copy + token: read/write saved.json in the private repo straight from the browser (GitHub API, CORS-enabled).
+const remote = {
+  get repo() { return state.meta && state.meta.saved_repo; },
+  async call(method, body) {
+    const r = await fetch("https://api.github.com/repos/" + this.repo + "/contents/saved.json", { method, body: body && JSON.stringify(body),
+      headers: { Authorization: "Bearer " + ghToken(), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+    return r;
+  },
+  async read() {
+    const r = await this.call("GET");
+    if (r.status === 404) return { items: [], sha: null };
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "GitHub rejected the token. Check it and its repository access." : "GitHub error " + r.status);
+    const m = await r.json();
+    const bytes = Uint8Array.from(atob(m.content.replace(/\n/g, "")), c => c.charCodeAt(0));
+    const items = JSON.parse(new TextDecoder().decode(bytes) || "[]");
+    return { items: Array.isArray(items) ? items : [], sha: m.sha };
+  },
+  async modify(fn) {
+    for (let n = 0; n < 3; n++) {
+      const { items, sha } = await this.read();
+      const text = JSON.stringify(fn(items), null, 1);
+      let bin = ""; new TextEncoder().encode(text).forEach(b => bin += String.fromCharCode(b));
+      const r = await this.call("PUT", { message: "update saved apps", content: btoa(bin), ...(sha ? { sha } : {}) });
+      if (r.ok) return;
+      if (r.status !== 409 && r.status !== 422) throw new Error(r.status === 401 || r.status === 403 ? "GitHub rejected the token (needs Contents: read and write)." : "GitHub error " + r.status);
+    }
+    throw new Error("Could not save: the list kept changing, try again.");
+  },
+};
+const useRemote = () => STATIC_SITE && ghToken() && remote.repo;
 const savedStore = {
   async load() {
+    if (useRemote()) return (await remote.read()).items;
     if (STATIC_SITE) { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } }
     const r = await fetch("/api/saved"); return (await r.json()).items || [];
   },
   async put(entry) {
+    if (useRemote()) return remote.modify(all => [entry, ...all.filter(x => x.app_id !== entry.app_id)]);
     if (STATIC_SITE) { const all = (await this.load()).filter(x => x.app_id !== entry.app_id); all.unshift(entry); localStorage.setItem(LS_KEY, JSON.stringify(all)); return; }
     const r = await fetch("/api/saved", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ idea: entry, status: entry.status, notes: entry.notes, saved_at: entry.saved_at }) });
     if (!r.ok) throw new Error((await r.json()).error || "Could not save");
   },
   async del(id) {
+    if (useRemote()) return remote.modify(all => all.filter(x => x.app_id !== id));
     if (STATIC_SITE) { localStorage.setItem(LS_KEY, JSON.stringify((await this.load()).filter(x => x.app_id !== id))); return; }
     const r = await fetch("/api/saved/delete", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ app_id:id }) });
     if (!r.ok) throw new Error((await r.json()).error || "Could not remove");
   },
 };
 async function loadSaved() {
-  try { saved.items = new Map((await savedStore.load()).map(x => [x.app_id, x])); } catch (e) { saved.items = new Map(); }
+  try { saved.items = new Map((await savedStore.load()).map(x => [x.app_id, x])); } catch (e) { saved.items = new Map(); banner(e.message, true); }
   saved.loaded = true; updateSavedBadge();
 }
 function updateSavedBadge() {
-  const t = $("tab-saved"); t.replaceChildren("Saved", saved.items.size ? h("span", { class:"badge", text: String(saved.items.size) }) : null);
+  const t = $("tab-saved"); t.replaceChildren("Saved"); if (saved.items.size) t.append(h("span", { class:"badge", text: String(saved.items.size) }));
 }
 function bookmarkIcon(filled) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -459,12 +494,27 @@ function savedCard(e) {
     h("div", { class:"row" }, h("label", { class:"hint", text:"Status" }), status, h("span", { class:"hint", text:"Saved " + (e.saved_at || "").slice(0, 10) })), note));
   return card;
 }
+function connectPanel() {
+  if (!STATIC_SITE) return h("p", { class:"summary", text: state.meta && state.meta.saved_repo ? "Saved apps sync to a private GitHub repo, so every device sees the same list." : "Saved apps are stored on this computer in data/saved.json." });
+  if (ghToken()) return h("p", { class:"summary" }, "Synced with your private GitHub repo. ",
+    h("button", { class:"btn", onclick: () => { localStorage.removeItem(TOKEN_KEY); saved.loaded = false; saved.items = new Map(); updateSavedBadge(); draw(false); }, text:"Disconnect this browser" }));
+  const input = h("input", { type:"password", "aria-label":"GitHub access token", placeholder:"GitHub fine-grained token", autocomplete:"off", style:"min-width:260px" });
+  return h("div", { class:"summary" },
+    h("p", { text:"Saved apps are kept in this browser only. To sync them with your private GitHub repo and see them on every device, paste a fine-grained access token that is limited to that one repository with Contents: read and write. The token is stored in this browser only." }),
+    h("div", { class:"row", style:"display:flex;gap:8px;flex-wrap:wrap" }, input,
+      h("button", { class:"btn primary", text:"Connect", onclick: async () => {
+        if (!input.value.trim()) return;
+        localStorage.setItem(TOKEN_KEY, input.value.trim());
+        try { await remote.read(); } catch (e) { localStorage.removeItem(TOKEN_KEY); banner(e.message, true); return; }
+        banner(""); saved.loaded = false; await loadSaved(); draw(false);
+      } })));
+}
 function savedView() {
   const list = [...saved.items.values()];
   const filter = state.savedStatus;
   const shown = filter ? list.filter(x => x.status === filter) : list;
   return h("div", {},
-    h("p", { class:"summary", text: STATIC_SITE ? "Saved apps live in this browser only (they are not uploaded anywhere)." : "Saved apps are stored on this computer in data/saved.json, so they survive new data runs even if an app drops off the charts." }),
+    connectPanel(),
     h("div", { class:"chips", role:"group", "aria-label":"Filter by status", style:"margin-bottom:14px" },
       [["", "All (" + list.length + ")"], ...STATUSES.map(s => [s, s[0].toUpperCase() + s.slice(1) + " (" + list.filter(x => x.status === s).length + ")"])]
         .map(([v, t]) => h("button", { class:"chip", "aria-pressed": String(v === (filter || "")), text:t, onclick: () => { state.savedStatus = v; draw(false); } }))),

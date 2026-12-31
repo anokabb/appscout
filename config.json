@@ -42,6 +42,7 @@
   },
   "primary_country": "us",
   "abroad_ideas": 10,
+  "saved_repo": "anokabb/appscout-saved",
   "github_repo": "anokabb/appscout",
   "dashboard_port": 8765
 }

@@ -14,7 +14,7 @@ from . import github_sync
 from .analyze import build_ideas, genre_summary, movers, rising_abroad
 from .config import Config, load_config
 from .db import Database
-from .saved import SavedStore, clean_entry
+from .saved import clean_entry, get_store
 
 STATIC = Path(__file__).resolve().parent / "static"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -96,7 +96,7 @@ def handle_api(cfg: Config, path: str, q: Dict[str, str]) -> dict:
         out = {"countries": cfg.countries, "primary": cfg.primary_country,
                "genres": list(cfg.genres.values()),
                "limits": {c: cfg.ratings_limit(c) for c in cfg.countries},
-               "github_repo": cfg.github_repo, "github_cache": github_sync.cached_meta(),
+               "github_repo": cfg.github_repo, "saved_repo": cfg.saved_repo, "github_cache": github_sync.cached_meta(),
                "local_available": cfg.db_file.exists(), "dates": [], "error": ""}
         try:
             db = open_db(cfg, source)
@@ -204,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(body, dict):
                 raise ValueError("expected an object")
-            store = SavedStore(self.cfg.saved_file)
+            store = get_store(self.cfg)
             if url.path == "/api/saved/delete":
                 if isinstance(body.get("app_id"), bool) or not isinstance(body.get("app_id"), int):
                     raise ValueError("app_id must be an integer")
@@ -212,6 +212,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 store.upsert(clean_entry(body, safe_image_url))
             self._send(200, json.dumps({"ok": True}).encode("utf-8"), "application/json")
+        except RuntimeError as e:
+            self._send(502, json.dumps({"error": str(e)}).encode("utf-8"), "application/json")
         except (ValueError, UnicodeDecodeError) as e:
             self._send(400, json.dumps({"error": str(e)}).encode("utf-8"), "application/json")
         except Exception as e:
@@ -223,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 return self._send(200, (STATIC / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/saved":
-                return self._send(200, json.dumps({"items": SavedStore(self.cfg.saved_file).load()}).encode("utf-8"), "application/json")
+                return self._send(200, json.dumps({"items": get_store(self.cfg).load(), "synced": bool(self.cfg.saved_repo)}).encode("utf-8"), "application/json")
             if url.path.startswith("/api/"):
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 data = handle_api(self.cfg, url.path, q)
@@ -252,6 +254,11 @@ def serve(port: Optional[int] = None, open_browser: bool = True) -> None:
     port = port or cfg.dashboard_port
     Handler.cfg = cfg
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # loopback only
+    if cfg.github_repo:  # GitHub is the source of truth: start with its latest data
+        try:
+            github_sync.refresh(cfg.github_repo)
+        except RuntimeError as e:
+            print("Could not refresh from GitHub (using the last copy): %s" % e)
     direct = "http://127.0.0.1:%d/" % port
     url = direct
     if _pretty_url_works(port):  # set up once with scripts/setup_hostname.sh

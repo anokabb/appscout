@@ -28,7 +28,7 @@ def export_site(cfg: Config, out: Path) -> Path:
         if seen[item["country"]] <= 150:
             kept.append(item)
     payloads["ideas"]["items"], payloads["ideas"]["total"] = kept, len(kept)
-    payloads["meta"].update({"github_repo": "", "github_cache": None})
+    payloads["meta"].update({"github_repo": "", "github_cache": None, "saved_repo": cfg.saved_repo})
     # The public copy has no GitHub/local toggle and only the newest snapshot.
     payloads["meta"]["dates"] = payloads["meta"]["dates"][-1:]
     for name, data in payloads.items():
@@ -36,7 +36,7 @@ def export_site(cfg: Config, out: Path) -> Path:
     html = (STATIC / "dashboard.html").read_text(encoding="utf-8")
     html = html.replace("<html lang=\"en\">", "<html lang=\"en\" data-static=\"1\">", 1)
     csp = ("default-src 'self'; img-src 'self' data: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; "
-           "script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+           "script-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'")
     html = html.replace("<head>", "<head>\n<meta http-equiv=\"Content-Security-Policy\" content=\"%s\">" % csp, 1)
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / ".nojekyll").write_text("")

@@ -43,6 +43,17 @@ public even though the repo is private.
 ## Saved apps
 
 Press **Save** on any app (list, table or details panel) and it appears under the **Saved** tab, where you can set a status
-(idea, researching, building, shipped, dropped) and write notes. The local dashboard stores them in `data/saved.json`
-(git-ignored, kept even when an app drops off the charts). On the public Pages copy they are kept in your browser's
-localStorage only. Writes to the local API are rejected unless the request comes from the dashboard itself.
+(idea, researching, building, shipped, dropped) and write notes.
+
+Storage: set `saved_repo` in `config.json` to a **private** repo (`owner/name`). The list is then kept in its `saved.json`:
+- **Local dashboard:** reads and writes it with your `gh` login (a copy is cached in `data/saved.json` for offline use).
+- **Hosted Pages copy:** works in the browser only until you open the Saved tab and paste a fine-grained access token
+  limited to that one repo with *Contents: read and write*. The token stays in that browser's localStorage.
+Without `saved_repo`, the local dashboard keeps the list in `data/saved.json` and the hosted copy in the browser.
+Writes to the local API are rejected unless the request comes from the dashboard itself.
+
+## Where data lives
+
+GitHub is the source of truth: the daily workflow stores snapshots on the `data` branch (public), and saved apps live in the
+private `saved_repo`. `python3 -m appscout dashboard` downloads the latest GitHub data on start and defaults to the
+"GitHub data" view; "Local data" is only for runs you do on this Mac.
