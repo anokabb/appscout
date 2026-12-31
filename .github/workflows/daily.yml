@@ -2,7 +2,7 @@ name: appscout daily
 
 on:
   schedule:
-    - cron: "17 6 * * *"   # daily, 06:17 UTC
+    - cron: "3 7 * * *"    # daily 07:03 UTC = 08:03 in Morocco (UTC+1); GitHub cron is UTC-only
   workflow_dispatch: {}      # allows a manual run from the Actions tab
 
 permissions:
