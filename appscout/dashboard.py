@@ -4,6 +4,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -165,6 +166,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost", "appsearch.local", "appscout.localhos
 
 class Handler(BaseHTTPRequestHandler):
     cfg: Config = None  # set by serve()
+    last_run = 0.0
 
     def log_message(self, fmt, *args):  # keep the terminal quiet
         pass
@@ -194,10 +196,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urlparse(self.path)
         try:
-            if url.path not in ("/api/saved", "/api/saved/delete"):
+            if url.path not in ("/api/saved", "/api/saved/delete", "/api/run"):
                 return self._send(404, b"not found", "text/plain")
             if not self._trusted_request():
                 return self._send(403, json.dumps({"error": "forbidden"}).encode("utf-8"), "application/json")
+            if url.path == "/api/run":
+                if not self.cfg.github_repo:
+                    raise ValueError("Set github_repo in config.json.")
+                now = time.time()
+                if now - Handler.last_run < 30:  # guard against double clicks
+                    return self._send(429, json.dumps({"error": "A run was just started. Give it a moment."}).encode("utf-8"), "application/json")
+                github_sync.dispatch(self.cfg.github_repo)
+                Handler.last_run = now
+                return self._send(200, json.dumps({"ok": True}).encode("utf-8"), "application/json")
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 64 * 1024:
                 return self._send(413, json.dumps({"error": "bad body size"}).encode("utf-8"), "application/json")

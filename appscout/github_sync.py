@@ -46,6 +46,13 @@ def refresh(repo: str) -> dict:
     return meta
 
 
+def dispatch(repo: str, workflow: str = "daily.yml") -> None:
+    """Start a manual run of the daily workflow (needs `gh` logged in with workflow permission)."""
+    if not _REPO_RE.match(repo or ""):
+        raise RuntimeError("github_repo in config.json must look like owner/name.")
+    _gh(["workflow", "run", workflow, "-R", repo])
+
+
 def cached_meta() -> Optional[dict]:
     if CACHE_DB.exists() and CACHE_META.exists():
         try:

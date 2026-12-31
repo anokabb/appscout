@@ -67,3 +67,6 @@ private `saved_repo`. `python3 -m appscout dashboard` downloads the latest GitHu
 - **Refresh keeps your place:** tab, country, genre, search, sort, max ratings, hide-complex, list/table, snapshot date,
   data source and the open app are stored in the URL (`#tab=ideas&country=gb&genre=Education&sort=ratings`), so a refresh or a
   shared link shows the same page.
+
+**Run now:** the Runs tab has a *Run now* button that starts a manual run of the daily workflow. The local dashboard does it
+with your `gh` login. The hosted copy needs the token from the Saved tab to also have *Actions: read and write* on this repo.

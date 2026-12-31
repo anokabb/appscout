@@ -418,12 +418,12 @@ function shotsStrip(i, large) {
 const runs = { items: [], failed: {}, error: "", timer: null, loaded: false };
 const ago = iso => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
   return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
-const runState = r => r.status !== "completed" ? { cls:"live", text: r.status === "queued" ? "Queued" : "Running" }
+const runState = r => r.status !== "completed" ? { cls:"live", text: ["queued", "pending", "waiting", "requested"].includes(r.status) ? "Queued" : "Running" }
   : r.conclusion === "success" ? { cls:"ok", text:"Succeeded" } : r.conclusion === "cancelled" ? { cls:"", text:"Cancelled" } : { cls:"bad", text:"Failed" };
 async function loadRuns() {
   const repo = state.meta && state.meta.runs_repo; if (!repo) return;
   try {
-    const r = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/daily.yml/runs?per_page=10", { headers:{ Accept:"application/vnd.github+json" } });
+    const r = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/daily.yml/runs?per_page=10", { cache:"no-cache", headers:{ Accept:"application/vnd.github+json" } });  // revalidate: a 304 does not count against GitHub's rate limit
     if (r.status === 403 || r.status === 429) throw new Error("GitHub rate limit reached for now. Try again in a few minutes.");
     if (!r.ok) throw new Error("Could not load runs (GitHub " + r.status + ").");
     runs.items = (await r.json()).workflow_runs || []; runs.error = "";
@@ -437,8 +437,16 @@ async function loadRuns() {
   } catch (e) { runs.error = e.message; }
   runs.loaded = true; paintRunPill();
   clearTimeout(runs.timer);
-  if (runs.items.some(x => x.status !== "completed")) runs.timer = setTimeout(async () => { await loadRuns(); if (state.tab === "runs") draw(false); }, 45000);
+  // keep watching: quickly while a run is active, slowly otherwise, so a run that starts later still shows up
+  const active = runs.items.some(x => x.status !== "completed");
+  runs.timer = setTimeout(tickRuns, active ? 20000 : 60000);
 }
+async function tickRuns() {
+  if (document.hidden) { runs.timer = setTimeout(tickRuns, 60000); return; }  // not looking: don't spend API calls
+  await loadRuns();
+  if (state.tab === "runs") $("view").replaceChildren(runsView());
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && runs.loaded) { loadRuns().then(() => { if (state.tab === "runs") $("view").replaceChildren(runsView()); }); } });
 function paintRunPill() {
   const b = $("runpill"), latest = runs.items[0];
   if (!latest) { b.hidden = true; return; }
@@ -448,13 +456,37 @@ function paintRunPill() {
   b.title = "Open the run history";
 }
 $("runpill").addEventListener("click", () => { state.tab = "runs"; state.shown = PAGE; draw(true); });
+// Start a manual run. Local dashboard: through the server (uses your `gh` login). Hosted copy: needs a GitHub token (Actions: read and write).
+function runNowButton(busy) {
+  const b = h("button", { class:"btn primary", text: busy ? "A run is in progress" : "Run now", disabled: busy });
+  b.addEventListener("click", async () => {
+    if (!confirm("Start a manual run of the daily workflow now? It takes about 5 minutes.")) return;
+    b.disabled = true; b.textContent = "Starting…";
+    try {
+      if (STATIC_SITE) {
+        if (!ghToken()) throw new Error("To start runs from this page, connect a GitHub token on the Saved tab. It needs Actions: read and write on " + state.meta.runs_repo + ".");
+        const r = await fetch("https://api.github.com/repos/" + state.meta.runs_repo + "/actions/workflows/daily.yml/dispatches", { method:"POST",
+          headers:{ Authorization:"Bearer " + ghToken(), Accept:"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28" }, body: JSON.stringify({ ref:"main" }) });
+        if (!r.ok) throw new Error(r.status === 401 || r.status === 403 || r.status === 404 ? "GitHub refused it. The token needs Actions: read and write on " + state.meta.runs_repo + "." : "GitHub error " + r.status);
+      } else {
+        const r = await fetch("/api/run", { method:"POST", headers:{ "Content-Type":"application/json" }, body:"{}" });
+        if (!r.ok) throw new Error((await r.json()).error || "Could not start the run");
+      }
+      banner("Run requested. It should appear below in a few seconds.");
+      setTimeout(async () => { await loadRuns(); if (state.tab === "runs") $("view").replaceChildren(runsView()); }, 5000);
+    } catch (e) { banner(e.message, true); b.disabled = false; b.textContent = "Run now"; }
+  });
+  return b;
+}
 function runsView() {
   const repo = state.meta.runs_repo, bad = runs.items[0] && runState(runs.items[0]).cls === "bad";
   if (!runs.items.length) return emptyMsg(runs.error || "No runs yet.");
   return h("div", {},
     runs.error ? h("div", { class:"banner err", text: runs.error }) : null,
     bad ? h("div", { class:"banner err", role:"alert", text:"The latest daily run failed, so the data may be out of date. Open its log below." }) : null,
-    h("p", { class:"summary", text:"Latest runs of the daily workflow. The schedule is 07:03 UTC; GitHub can start it late." }),
+    h("p", { class:"summary" }, "Latest runs of the daily workflow (updates by itself). The schedule is 07:03 UTC; GitHub can start it late. ",
+      h("button", { class:"btn", text:"Refresh now", onclick: async e => { e.currentTarget.disabled = true; await loadRuns(); $("view").replaceChildren(runsView()); } }), " ",
+      runNowButton(runs.items.some(x => x.status !== "completed"))),
     h("div", { class:"grid" }, runs.items.map(r => {
       const st = runState(r), started = r.run_started_at || r.created_at, date = started.slice(0, 10);
       const secs = r.status === "completed" ? Math.round((new Date(r.updated_at) - new Date(started)) / 1000) : null;
