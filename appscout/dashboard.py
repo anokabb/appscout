@@ -96,7 +96,7 @@ def handle_api(cfg: Config, path: str, q: Dict[str, str]) -> dict:
         out = {"countries": cfg.countries, "primary": cfg.primary_country,
                "genres": list(cfg.genres.values()),
                "limits": {c: cfg.ratings_limit(c) for c in cfg.countries},
-               "github_repo": cfg.github_repo, "saved_repo": cfg.saved_repo, "github_cache": github_sync.cached_meta(),
+               "github_repo": cfg.github_repo, "saved_repo": cfg.saved_repo, "runs_repo": cfg.github_repo, "github_cache": github_sync.cached_meta(),
                "local_available": cfg.db_file.exists(), "dates": [], "error": ""}
         try:
             db = open_db(cfg, source)
@@ -175,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://*.mzstatic.com; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

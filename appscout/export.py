@@ -28,7 +28,7 @@ def export_site(cfg: Config, out: Path) -> Path:
         if seen[item["country"]] <= 150:
             kept.append(item)
     payloads["ideas"]["items"], payloads["ideas"]["total"] = kept, len(kept)
-    payloads["meta"].update({"github_repo": "", "github_cache": None, "saved_repo": cfg.saved_repo})
+    payloads["meta"].update({"github_repo": "", "github_cache": None, "saved_repo": cfg.saved_repo, "runs_repo": cfg.github_repo})
     # The public copy has no GitHub/local toggle and only the newest snapshot.
     payloads["meta"]["dates"] = payloads["meta"]["dates"][-1:]
     for name, data in payloads.items():

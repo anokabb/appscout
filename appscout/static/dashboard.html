@@ -126,6 +126,18 @@
   .notes .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .notes .row select { width:auto; }
   .hint { color:var(--muted); font-size:12px; }
   @media (min-width:900px) { .grid .card.saved { grid-template-areas:"head shots" "tags shots" "why shots" "notes shots" "actions shots"; } .grid .card.saved > .notes { grid-area:notes; } }
+  .runpill { border:1px solid var(--line); background:var(--surface-2); color:var(--text); border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; display:inline-flex; gap:8px; align-items:center; min-height:34px; }
+  .runpill .dot, .runrow .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }
+  .runpill.ok .dot, .runrow.ok .dot { background:var(--good); } .runpill.bad .dot, .runrow.bad .dot { background:var(--bad); }
+  .runpill.live .dot, .runrow.live .dot { background:var(--primary); animation:pulse 1.2s ease-in-out infinite; }
+  .runpill.bad { border-color:var(--bad); }
+  @keyframes pulse { 50% { opacity:.25; } } @media (prefers-reduced-motion:reduce) { .runpill.live .dot, .runrow.live .dot { animation:none; } }
+  .runrow { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:6px 16px; align-items:center; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:14px; }
+  .runrow.bad { border-color:var(--bad); }
+  .runrow .st { display:flex; gap:10px; align-items:center; font-weight:600; } .runrow .sub { color:var(--muted); font-size:13px; font-weight:400; }
+  .runrow .links { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .runrow .why-fail { grid-column:1 / -1; color:var(--bad); font-size:13px; }
+  @media (max-width:700px) { .runrow { grid-template-columns:minmax(0,1fr); } .runrow .links { justify-content:flex-start; } }
   .shots-empty { color:var(--muted); font-size:13px; padding:8px 0; }
   .actions { display:flex; gap:8px; margin-top:auto; }
   .actions .btn { flex:1; text-align:center; padding:8px 10px; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
@@ -190,6 +202,7 @@
   <button id="refresh" class="btn primary" hidden>Refresh from GitHub</button>
   <label class="field">Snapshot <select id="date" aria-label="Snapshot date"></select></label>
   <span class="grow"></span>
+  <button class="runpill" id="runpill" hidden aria-label="Daily run status"></button>
   <span class="status" id="status" aria-live="polite"></span>
 </div></div>
 
@@ -201,6 +214,7 @@
     <button role="tab" data-v="genres" aria-selected="false">Genres</button>
     <button role="tab" data-v="movers" aria-selected="false">Movers</button>
     <button role="tab" data-v="saved" aria-selected="false" id="tab-saved">Saved</button>
+    <button role="tab" data-v="runs" aria-selected="false" id="tab-runs">Runs</button>
   </div>
   <div class="toolbar" id="toolbar"></div>
   <main id="view" tabindex="-1"></main>
@@ -214,7 +228,7 @@
 "use strict";
 const PAGE = 24;
 const STATIC_SITE = document.documentElement.dataset.static === "1";
-const state = { source: STATIC_SITE ? "local" : "github", tab:"ideas", meta:null, date:"", country:"", genre:"", q:"", sort:"score",
+const state = { openId:null, savedStatus:"", source: STATIC_SITE ? "local" : "github", tab:"ideas", meta:null, date:"", country:"", genre:"", q:"", sort:"score",
   maxRatings:"", hideComplex:false, view:"cards", shown:PAGE, items:[], abroad:[] };
 
 // Safe DOM builder: text always goes through textContent, never as HTML.
@@ -334,7 +348,8 @@ function banner(msg, err) {
 /* ---------------- meta / header ---------------- */
 async function loadMeta(keepDate) {
   const m = state.meta = await api("/api/meta");
-  if (!state.country) state.country = m.primary;
+  if (!state.country || (state.country !== "all" && !m.countries.includes(state.country))) state.country = m.primary;
+  if (state.genre && !m.genres.includes(state.genre)) state.genre = "";
   $("refresh").hidden = state.source !== "github";
   const sel = $("date"); sel.replaceChildren();
   [...m.dates].reverse().forEach(d => sel.append(h("option", { value: d, text: d })));
@@ -344,6 +359,7 @@ async function loadMeta(keepDate) {
   $("status").textContent = state.source === "github"
     ? (gh ? "Published " + gh.published_at.replace("T", " ").replace("Z", " UTC") : "Not downloaded yet")
     : (m.local_available ? m.dates.length + " snapshot" + (m.dates.length === 1 ? "" : "s") : "No local data");
+  loadRuns();
   if (m.error) banner(m.error, true);
   else banner(m.dates.length < 2 ? "Only one snapshot so far. Rising and mover signals appear after a few days of history." : "");
 }
@@ -398,6 +414,60 @@ function shotsStrip(i, large) {
   if (!i.screenshots.length) return h("div", { class:"shots-empty", text:"No screenshots stored yet (they arrive with the next data run)." });
   return h("div", { class:"shots", tabindex:"0", role:"group", "aria-label": i.name + " screenshots" }, i.screenshots.map((u, n) => shot(u, i.name, n + 1, large, i.screenshots)));
 }
+/* ---------------- daily run status (public GitHub API, no token needed) ---------------- */
+const runs = { items: [], failed: {}, error: "", timer: null, loaded: false };
+const ago = iso => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
+const runState = r => r.status !== "completed" ? { cls:"live", text: r.status === "queued" ? "Queued" : "Running" }
+  : r.conclusion === "success" ? { cls:"ok", text:"Succeeded" } : r.conclusion === "cancelled" ? { cls:"", text:"Cancelled" } : { cls:"bad", text:"Failed" };
+async function loadRuns() {
+  const repo = state.meta && state.meta.runs_repo; if (!repo) return;
+  try {
+    const r = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/daily.yml/runs?per_page=10", { headers:{ Accept:"application/vnd.github+json" } });
+    if (r.status === 403 || r.status === 429) throw new Error("GitHub rate limit reached for now. Try again in a few minutes.");
+    if (!r.ok) throw new Error("Could not load runs (GitHub " + r.status + ").");
+    runs.items = (await r.json()).workflow_runs || []; runs.error = "";
+    for (const run of runs.items.filter(x => x.conclusion === "failure").slice(0, 3)) {  // which step broke
+      if (runs.failed[run.id]) continue;
+      const j = await fetch("https://api.github.com/repos/" + repo + "/actions/runs/" + run.id + "/jobs", { headers:{ Accept:"application/vnd.github+json" } });
+      if (!j.ok) continue;
+      const step = ((await j.json()).jobs || []).flatMap(x => x.steps || []).find(x => x.conclusion === "failure");
+      runs.failed[run.id] = step ? step.name : "unknown step";
+    }
+  } catch (e) { runs.error = e.message; }
+  runs.loaded = true; paintRunPill();
+  clearTimeout(runs.timer);
+  if (runs.items.some(x => x.status !== "completed")) runs.timer = setTimeout(async () => { await loadRuns(); if (state.tab === "runs") draw(false); }, 45000);
+}
+function paintRunPill() {
+  const b = $("runpill"), latest = runs.items[0];
+  if (!latest) { b.hidden = true; return; }
+  const st = runState(latest);
+  b.hidden = false; b.className = "runpill " + st.cls;
+  b.replaceChildren(h("span", { class:"dot" }), "Daily run: " + st.text.toLowerCase() + " · " + ago(latest.run_started_at || latest.created_at));
+  b.title = "Open the run history";
+}
+$("runpill").addEventListener("click", () => { state.tab = "runs"; state.shown = PAGE; draw(true); });
+function runsView() {
+  const repo = state.meta.runs_repo, bad = runs.items[0] && runState(runs.items[0]).cls === "bad";
+  if (!runs.items.length) return emptyMsg(runs.error || "No runs yet.");
+  return h("div", {},
+    runs.error ? h("div", { class:"banner err", text: runs.error }) : null,
+    bad ? h("div", { class:"banner err", role:"alert", text:"The latest daily run failed, so the data may be out of date. Open its log below." }) : null,
+    h("p", { class:"summary", text:"Latest runs of the daily workflow. The schedule is 07:03 UTC; GitHub can start it late." }),
+    h("div", { class:"grid" }, runs.items.map(r => {
+      const st = runState(r), started = r.run_started_at || r.created_at, date = started.slice(0, 10);
+      const secs = r.status === "completed" ? Math.round((new Date(r.updated_at) - new Date(started)) / 1000) : null;
+      return h("div", { class:"runrow " + st.cls },
+        h("div", {}, h("div", { class:"st" }, h("span", { class:"dot" }), st.text), h("div", { class:"sub", text:"#" + r.run_number + " · " + (r.event === "schedule" ? "Scheduled" : "Manual") })),
+        h("div", {}, h("div", { text: new Date(started).toLocaleString() }), h("div", { class:"sub", text: ago(started) + (secs != null ? " · took " + Math.floor(secs / 60) + "m " + (secs % 60) + "s" : "") })),
+        h("div", { class:"links" },
+          h("a", { class:"btn", href: r.html_url, target:"_blank", rel:"noopener noreferrer", text: st.cls === "bad" ? "Open log" : "Log" }),
+          st.cls === "ok" ? h("a", { class:"btn primary", href:"https://github.com/" + repo + "/blob/data/reports/" + date + ".md", target:"_blank", rel:"noopener noreferrer", text:"Report " + date }) : null),
+        st.cls === "bad" ? h("div", { class:"why-fail", text:"Failed at: " + (runs.failed[r.id] || "loading details…") }) : null);
+    })));
+}
+
 /* ---------------- saved apps ---------------- */
 // Local dashboard: stored by the server in data/saved.json. Public Pages copy: stored in this browser (localStorage).
 const STATUSES = ["idea", "researching", "building", "shipped", "dropped"];
@@ -560,8 +630,11 @@ function ideasTable(items) {
 /* ---------------- views ---------------- */
 async function reload() { state.shown = PAGE; await draw(true); }
 async function draw(fetchData) {
-  const v = $("view");
+  const v = $("view"); syncHash();
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.v === state.tab)));
+  if (state.tab === "runs") {
+    v.replaceChildren(skeletons(2)); await loadRuns(); v.replaceChildren(runsView()); toolbar(); return;
+  }
   if (state.tab === "saved") {
     if (!saved.loaded) await loadSaved();
     v.replaceChildren(savedView()); toolbar(); return;
@@ -597,13 +670,42 @@ async function draw(fetchData) {
 function emptyMsg(msg) { return h("div", { class:"empty", text: msg }); }
 // Deep links: #tab=abroad  #view=table  #open=<app id> (combine with &)
 function hashParams() { return new URLSearchParams(location.hash.slice(1)); }
+const TABS = ["ideas", "abroad", "genres", "movers", "saved", "runs"], SORTS = ["score", "gross", "ratings", "climb"];
 function applyHashState() {
   const p = hashParams();
-  if (["ideas", "abroad", "genres", "movers", "saved"].includes(p.get("tab"))) state.tab = p.get("tab");
+  if (TABS.includes(p.get("tab"))) state.tab = p.get("tab");
   if (["cards", "table"].includes(p.get("view"))) state.view = p.get("view");
+  if (SORTS.includes(p.get("sort"))) state.sort = p.get("sort");
+  if (/^[a-z]{2}$|^all$/.test(p.get("country") || "")) state.country = p.get("country");
+  if (p.get("genre")) state.genre = p.get("genre").slice(0, 60);
+  if (p.get("q")) state.q = p.get("q").slice(0, 100);
+  if (/^\d{1,9}$/.test(p.get("max") || "")) state.maxRatings = p.get("max");
+  if (p.get("complex") === "1") state.hideComplex = true;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.get("date") || "")) state.date = p.get("date");
+  if (!STATIC_SITE && ["local", "github"].includes(p.get("src"))) {
+    state.source = p.get("src");
+    document.querySelectorAll("#source button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === state.source)));
+  }
+  if (STATUSES.includes(p.get("status"))) state.savedStatus = p.get("status");
+  state.pendingOpen = (p.get("open") || "").replace(/\D/g, "");
+}
+// Keep the address bar in sync with the current view so a refresh (or a shared link) shows the same page.
+function syncHash() {
+  const m = state.meta, p = new URLSearchParams(), put = (k, v, dflt) => { if (v && v !== dflt) p.set(k, v); };
+  put("tab", state.tab, "ideas"); put("view", state.view, "cards");
+  if (state.tab === "ideas") {
+    put("country", state.country, m ? m.primary : ""); put("genre", state.genre); put("q", state.q); put("sort", state.sort, "score");
+    put("max", String(state.maxRatings || "")); if (state.hideComplex) p.set("complex", "1");
+  }
+  if (state.tab === "saved") put("status", state.savedStatus);
+  if (m && state.date && state.date !== m.dates[m.dates.length - 1]) p.set("date", state.date);
+  if (!STATIC_SITE) put("src", state.source, "github");
+  if (state.openId) p.set("open", String(state.openId));
+  const h2 = p.toString();
+  history.replaceState(null, "", location.pathname + location.search + (h2 ? "#" + h2 : ""));
 }
 function openFromHash() {
-  const id = (hashParams().get("open") || "").replace(/\D/g, ""); if (!id || state.tab !== "ideas") return;
+  const id = state.pendingOpen; state.pendingOpen = ""; if (!id || state.tab !== "ideas") return;
   const i = state.items.find(x => String(x.app_id) === id); if (i) openDrawer(i, null);
 }
 function renderIdeas(v) {
@@ -653,13 +755,13 @@ function openDrawer(i, trigger) {
       h("section", {}, h("h3", { text:"Why it ranks" }), whyList(i)),
       h("section", {}, h("h3", { text:"Screenshots" }), shotsStrip(i, true)),
       i.description ? h("section", {}, h("h3", { text:"Description (start)" }), h("p", { class:"desc", text: i.description + (i.description.length >= 600 ? "…" : "") })) : null));
-  history.replaceState(null, "", "#open=" + i.app_id);
+  state.openId = i.app_id; syncHash();
   d.classList.add("on"); d.setAttribute("aria-hidden", "false"); $("scrim").classList.add("on");
   document.body.style.overflow = "hidden";
   d.querySelector(".close").focus();
 }
 function closeDrawer() {
-  history.replaceState(null, "", location.pathname + location.search);
+  state.openId = null; syncHash();
   $("drawer").classList.remove("on"); $("drawer").setAttribute("aria-hidden", "true"); $("scrim").classList.remove("on");
   document.body.style.overflow = ""; if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
@@ -693,7 +795,7 @@ $("refresh").addEventListener("click", async () => {
 });
 async function boot(keepDate) { state.items = []; loadSaved(); try { await loadMeta(keepDate); } catch (e) { banner(e.message, true); } await draw(true); }
 applyHashState();
-boot(false);
+boot(!!state.date);
 </script>
 </body>
 </html>

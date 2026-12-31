@@ -57,3 +57,13 @@ Writes to the local API are rejected unless the request comes from the dashboard
 GitHub is the source of truth: the daily workflow stores snapshots on the `data` branch (public), and saved apps live in the
 private `saved_repo`. `python3 -m appscout dashboard` downloads the latest GitHub data on start and defaults to the
 "GitHub data" view; "Local data" is only for runs you do on this Mac.
+
+## Run status and page memory
+
+- **Runs tab / status pill:** the header shows whether the daily workflow is running, succeeded or failed, and the **Runs**
+  tab lists the last 10 runs with a log link, the failing step for failed runs, and the report for successful ones. It reads
+  GitHub's public API from the browser (no token; GitHub allows about 60 such calls per hour per IP, and the page only
+  polls every 45 seconds while a run is active).
+- **Refresh keeps your place:** tab, country, genre, search, sort, max ratings, hide-complex, list/table, snapshot date,
+  data source and the open app are stored in the URL (`#tab=ideas&country=gb&genre=Education&sort=ratings`), so a refresh or a
+  shared link shows the same page.
